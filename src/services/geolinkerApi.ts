@@ -34,10 +34,31 @@ export interface GeolinkerApiConfig {
   syncIntervalMs: number;
 }
 
+export const DEFAULT_GEOLINKER_API_KEY = 'cd_rod_310726_8r1Q0n';
+
+export function resolveGeolinkerApiKey(): string {
+  if (typeof window !== 'undefined') {
+    const storedKey = window.localStorage.getItem('GEOLINKER_API_KEY')?.trim();
+    if (storedKey) return storedKey;
+  }
+
+  const envKey =
+    (import.meta as any).env?.VITE_GEOLINKER_API_KEY ||
+    (globalThis as any).GEOLINKER_API_KEY ||
+    (globalThis as any).GEOLINKER_MAP_API_KEY ||
+    '';
+
+  if (envKey && envKey !== 'YOUR_API_KEY') {
+    return envKey;
+  }
+
+  return DEFAULT_GEOLINKER_API_KEY;
+}
+
 class GeolinkerApiService {
   private config: GeolinkerApiConfig = {
     endpoint: 'https://api.geolinker.net/v1/telemetry',
-    apiKey: 'glk_live_8f94a29c71b04e82',
+    apiKey: resolveGeolinkerApiKey(),
     autoSync: true,
     syncIntervalMs: 2000,
   };

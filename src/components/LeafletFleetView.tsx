@@ -202,6 +202,9 @@ export function LeafletFleetView({
             <Key className="w-3 h-3 text-emerald-400" />
             TOKEN: {apiKey.length > 16 ? `${apiKey.slice(0, 10)}...` : apiKey}
           </span>
+          <span className="bg-slate-800 text-slate-200 border border-slate-700 px-2 py-0.5 rounded text-[9.5px] font-bold">
+            Fallback manual habilitado
+          </span>
 
           <button
             onClick={onResetKey}

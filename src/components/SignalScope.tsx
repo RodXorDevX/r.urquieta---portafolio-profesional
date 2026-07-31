@@ -7,22 +7,11 @@ import {
   MapPin, Gauge, ShieldAlert, Plane, Layers, RotateCcw, Trees
 } from 'lucide-react';
 import { APIProvider, Map, AdvancedMarker, Pin, InfoWindow, useMap } from '@vis.gl/react-google-maps';
-import { geolinkerApi, GeolinkerTelemetryPacket } from '../services/geolinkerApi';
+import { geolinkerApi, GeolinkerTelemetryPacket, resolveGeolinkerApiKey } from '../services/geolinkerApi';
 import { LeafletFleetView } from './LeafletFleetView';
 import { fetchRoadRoute } from '../services/roadRouting';
 
-const GEOLINKER_MAPS_API_KEY =
-  (typeof window !== 'undefined' && localStorage.getItem('GEOLINKER_API_KEY')) ||
-  process.env.GEOLINKER_API_KEY ||
-  process.env.GEOLINKER_MAP_API_KEY ||
-  process.env.GOOGLE_MAPS_PLATFORM_KEY ||
-  (import.meta as any).env?.VITE_GEOLINKER_API_KEY ||
-  (import.meta as any).env?.VITE_GEOLINKER_MAP_API_KEY ||
-  (import.meta as any).env?.VITE_GOOGLE_MAPS_PLATFORM_KEY ||
-  (globalThis as any).GEOLINKER_API_KEY ||
-  (globalThis as any).GEOLINKER_MAP_API_KEY ||
-  (globalThis as any).GOOGLE_MAPS_PLATFORM_KEY ||
-  '';
+const GEOLINKER_MAPS_API_KEY = resolveGeolinkerApiKey();
 
 const hasValidGoogleMapsKey = Boolean(GEOLINKER_MAPS_API_KEY) && GEOLINKER_MAPS_API_KEY !== 'YOUR_API_KEY';
 
@@ -431,12 +420,14 @@ function GoogleMapsFleetView({
 }) {
   const [keyInput, setKeyInput] = useState<string>('');
   const [activeApiKey, setActiveApiKey] = useState<string>(() => {
-    return (
-      (typeof window !== 'undefined' && localStorage.getItem('GEOLINKER_API_KEY')) ||
-      GEOLINKER_MAPS_API_KEY ||
-      ''
-    );
+    return GEOLINKER_MAPS_API_KEY || '';
   });
+
+  useEffect(() => {
+    if (typeof window !== 'undefined' && !window.localStorage.getItem('GEOLINKER_API_KEY')) {
+      window.localStorage.setItem('GEOLINKER_API_KEY', GEOLINKER_MAPS_API_KEY);
+    }
+  }, []);
 
   const center = selectedIndustry === 'forestal'
     ? { lat: -37.2400, lng: -72.6100 }
@@ -453,6 +444,7 @@ function GoogleMapsFleetView({
         localStorage.setItem('GEOLINKER_API_KEY', cleanKey);
         (globalThis as any).GEOLINKER_API_KEY = cleanKey;
       }
+      geolinkerApi.setApiKey(cleanKey);
       setActiveApiKey(cleanKey);
     }
   };
@@ -466,6 +458,7 @@ function GoogleMapsFleetView({
   };
 
   const isKeyValid = Boolean(activeApiKey) && activeApiKey !== 'YOUR_API_KEY';
+  const usingDefaultGeolinkerKey = activeApiKey === GEOLINKER_MAPS_API_KEY && Boolean(GEOLINKER_MAPS_API_KEY);
 
   if (!isKeyValid) {
     return (
@@ -483,6 +476,10 @@ function GoogleMapsFleetView({
 
         {/* Setup Form Card */}
         <div className="bg-slate-900/95 border border-purple-500/40 p-3 rounded-xl my-1.5 flex flex-col gap-2.5 shadow-2xl z-10 backdrop-blur-md">
+          <div className="flex items-center justify-between gap-2 rounded-lg border border-emerald-500/20 bg-emerald-500/10 px-2.5 py-1.5 text-[10px] text-emerald-200">
+            <span className="font-bold">API por defecto activa:</span>
+            <span className="font-mono text-emerald-300">{GEOLINKER_MAPS_API_KEY.slice(0, 12)}...</span>
+          </div>
           <div className="flex items-center justify-between text-purple-300 font-bold text-[11px]">
             <span className="flex items-center gap-1.5">
               <Radio className="w-4 h-4 text-purple-400 animate-pulse" />
@@ -744,7 +741,6 @@ export function SignalScope() {
   const [waterLevel, setWaterLevel] = useState<number>(85);
 
   const [waveType, setWaveType] = useState<'sine' | 'square' | 'triangle' | 'sawtooth' | 'ecg' | 'emg'>('sine');
-  const [motorState, setMotorState] = useState<'normal' | 'unbalance' | 'misalignment' | 'bearing_fault'>('normal');
   const [frequency, setFrequency] = useState<number>(440);
   const [amplitude, setAmplitude] = useState<number>(0.5);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
@@ -1526,41 +1522,12 @@ export function SignalScope() {
           let ampVal = baseNoise + grass;
 
           // Add motor vibrations peaks depending on state
-          // 60 Hz peak (Fundamental 1x RPM)
-          let p_60 = 0;
-          let p_120 = 0;
-          let p_180 = 0;
-          let p_240 = 0;
-          let p_bearing_cluster = 0;
+          // 60 Hz peak (Fundamental 1x RPM) - Fixed normal state
+          const p_60 = 0.55 * Math.exp(-Math.pow((f - 60) / 4.5, 2));
+          const p_120 = 0.08 * Math.exp(-Math.pow((f - 120) / 4.5, 2));
+          const p_180 = 0.03 * Math.exp(-Math.pow((f - 180) / 4.5, 2));
 
-          if (motorState === 'normal') {
-            p_60 = 0.55 * Math.exp(-Math.pow((f - 60) / 4.5, 2));
-            p_120 = 0.08 * Math.exp(-Math.pow((f - 120) / 4.5, 2));
-            p_180 = 0.03 * Math.exp(-Math.pow((f - 180) / 4.5, 2));
-          } else if (motorState === 'unbalance') {
-            // Giant unbalance fundamental 1x peak
-            p_60 = 0.88 * Math.exp(-Math.pow((f - 60) / 5.5, 2));
-            p_120 = 0.06 * Math.exp(-Math.pow((f - 120) / 5.0, 2));
-          } else if (motorState === 'misalignment') {
-            // Misalignment has elevated 2x peak (120 Hz) often higher or comparable to 1x (60 Hz)
-            p_60 = 0.42 * Math.exp(-Math.pow((f - 60) / 5.0, 2));
-            p_120 = 0.78 * Math.exp(-Math.pow((f - 120) / 5.0, 2));
-            p_180 = 0.22 * Math.exp(-Math.pow((f - 180) / 5.5, 2));
-            p_240 = 0.12 * Math.exp(-Math.pow((f - 240) / 5.5, 2));
-          } else if (motorState === 'bearing_fault') {
-            // Bearing defect shows high frequency sidebands / clusters
-            p_60 = 0.18 * Math.exp(-Math.pow((f - 60) / 5.0, 2));
-            p_120 = 0.05 * Math.exp(-Math.pow((f - 120) / 5.0, 2));
-            // Cage / defect frequency clusters around 300 - 450 Hz
-            const p_320 = 0.38 * Math.exp(-Math.pow((f - 320) / 6.0, 2));
-            const p_360 = 0.52 * Math.exp(-Math.pow((f - 360) / 5.0, 2));
-            const p_400 = 0.44 * Math.exp(-Math.pow((f - 400) / 5.5, 2));
-            const p_440 = 0.25 * Math.exp(-Math.pow((f - 440) / 7.0, 2));
-            p_bearing_cluster = p_320 + p_360 + p_400 + p_440;
-            ampVal += 0.06 * Math.random(); // extra grass for bearing failure
-          }
-
-          ampVal += p_60 + p_120 + p_180 + p_240 + p_bearing_cluster;
+          ampVal += p_60 + p_120 + p_180;
 
           // Cap amplitude to 1.0 safely
           if (ampVal > 1.0) ampVal = 1.0;
@@ -1608,52 +1575,15 @@ export function SignalScope() {
         ctx.font = 'bold 8px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
         ctx.textAlign = 'center';
 
-        if (motorState === 'normal') {
-          const x_60 = (60 / 500) * width;
-          ctx.fillText("1x (Rotación)", x_60, 45);
-          ctx.beginPath();
-          ctx.strokeStyle = 'rgba(226, 232, 240, 0.3)';
-          ctx.setLineDash([2, 3]);
-          ctx.moveTo(x_60, 52);
-          ctx.lineTo(x_60, height - 110);
-          ctx.stroke();
-          ctx.setLineDash([]); // restore
-        } else if (motorState === 'unbalance') {
-          const x_60 = (60 / 500) * width;
-          ctx.fillStyle = '#f87171';
-          ctx.fillText("¡Falla: Desbalance 1x!", x_60, 30);
-          ctx.beginPath();
-          ctx.strokeStyle = 'rgba(248, 113, 113, 0.4)';
-          ctx.setLineDash([2, 2]);
-          ctx.moveTo(x_60, 35);
-          ctx.lineTo(x_60, height - 220);
-          ctx.stroke();
-          ctx.setLineDash([]);
-        } else if (motorState === 'misalignment') {
-          const x_60 = (60 / 500) * width;
-          const x_120 = (120 / 500) * width;
-          ctx.fillStyle = '#fbbf24';
-          ctx.fillText("1x RPM", x_60, 85);
-          ctx.fillText("¡2x Desalineación!", x_120, 35);
-          ctx.beginPath();
-          ctx.strokeStyle = 'rgba(251, 191, 36, 0.4)';
-          ctx.setLineDash([2, 2]);
-          ctx.moveTo(x_120, 40);
-          ctx.lineTo(x_120, height - 180);
-          ctx.stroke();
-          ctx.setLineDash([]);
-        } else if (motorState === 'bearing_fault') {
-          const x_360 = (360 / 500) * width;
-          ctx.fillStyle = '#f43f5e';
-          ctx.fillText("¡Falla Rodamiento BPFI!", x_360, 35);
-          ctx.beginPath();
-          ctx.strokeStyle = 'rgba(244, 63, 94, 0.4)';
-          ctx.setLineDash([2, 2]);
-          ctx.moveTo(x_360, 40);
-          ctx.lineTo(x_360, height - 140);
-          ctx.stroke();
-          ctx.setLineDash([]);
-        }
+        const x_60 = (60 / 500) * width;
+        ctx.fillText("1x (Rotación)", x_60, 45);
+        ctx.beginPath();
+        ctx.strokeStyle = 'rgba(226, 232, 240, 0.3)';
+        ctx.setLineDash([2, 3]);
+        ctx.moveTo(x_60, 52);
+        ctx.lineTo(x_60, height - 110);
+        ctx.stroke();
+        ctx.setLineDash([]); // restore
 
         // Slowly advance time variable for noise phase
         offset += 0.1;
@@ -2718,21 +2648,8 @@ export function SignalScope() {
       // Sync Audio volume and parameters if playing
       if (gainNodeRef.current && audioCtxRef.current && isPlaying) {
         if (mode === 'spectrum') {
-          if (motorState === 'normal') {
-            gainNodeRef.current.gain.setValueAtTime(amplitude * 0.08, audioCtxRef.current.currentTime);
-            if (oscNodeRef.current) oscNodeRef.current.frequency.setValueAtTime(60, audioCtxRef.current.currentTime);
-          } else if (motorState === 'unbalance') {
-            const wobble = 0.5 + 0.5 * Math.sin(offset * 0.8);
-            gainNodeRef.current.gain.setValueAtTime(amplitude * 0.15 * wobble, audioCtxRef.current.currentTime);
-            if (oscNodeRef.current) oscNodeRef.current.frequency.setValueAtTime(60 + 2 * Math.sin(offset * 0.8), audioCtxRef.current.currentTime);
-          } else if (motorState === 'misalignment') {
-            gainNodeRef.current.gain.setValueAtTime(amplitude * 0.12, audioCtxRef.current.currentTime);
-            if (oscNodeRef.current) oscNodeRef.current.frequency.setValueAtTime(60 + 10 * Math.sin(offset * 0.2), audioCtxRef.current.currentTime);
-          } else if (motorState === 'bearing_fault') {
-            const crackle = Math.random() > 0.88 ? 1.6 : 0.25;
-            gainNodeRef.current.gain.setValueAtTime(amplitude * 0.06 * crackle, audioCtxRef.current.currentTime);
-            if (oscNodeRef.current) oscNodeRef.current.frequency.setValueAtTime(60 + Math.random() * 200, audioCtxRef.current.currentTime);
-          }
+          gainNodeRef.current.gain.setValueAtTime(amplitude * 0.08, audioCtxRef.current.currentTime);
+          if (oscNodeRef.current) oscNodeRef.current.frequency.setValueAtTime(60, audioCtxRef.current.currentTime);
         } else if (mode === 'hydroponic') {
           // Flowing/bubbling water sound
           let baseFreq = 70;
@@ -2807,7 +2724,7 @@ export function SignalScope() {
         cancelAnimationFrame(animationRef.current);
       }
     };
-  }, [waveType, frequency, amplitude, noiseLevel, mode, motorState, isPlaying, hydroPump, hydroAir, hydroValve, ambientTemp, currentPH, currentEC, waterLevel, miningFan, miningDrill, workerStatus, helmetHeartRate, helmetSpO2, helmetCo2, exteriorPM25, exteriorAQI, interiorPM25, interiorAQI, helmetTemp, helmetHumidity, helmetNoise, filterA, filterB, activeFilter, cycleTime, helmetCO, helmetH2S, helmetCH4, maskPressure, helmetBattery, resizeTrigger]);
+  }, [waveType, frequency, amplitude, noiseLevel, mode, isPlaying, hydroPump, hydroAir, hydroValve, ambientTemp, currentPH, currentEC, waterLevel, miningFan, miningDrill, workerStatus, helmetHeartRate, helmetSpO2, helmetCo2, exteriorPM25, exteriorAQI, interiorPM25, interiorAQI, helmetTemp, helmetHumidity, helmetNoise, filterA, filterB, activeFilter, cycleTime, helmetCO, helmetH2S, helmetCH4, maskPressure, helmetBattery, resizeTrigger]);
 
   const freqRange = getFrequencyRange();
 
@@ -2838,15 +2755,6 @@ export function SignalScope() {
                 }`}
             >
               <Activity className="w-3.5 h-3.5" /> Osciloscopio
-            </button>
-            <button
-              onClick={() => setMode('spectrum')}
-              className={`flex-1 sm:flex-initial justify-center flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-mono font-bold cursor-pointer transition-all ${mode === 'spectrum'
-                ? 'bg-sky-500/10 text-sky-400 border border-sky-500/20'
-                : 'text-slate-400 hover:text-slate-200 border border-transparent'
-                }`}
-            >
-              <Sliders className="w-3.5 h-3.5" /> Espectro (FFT)
             </button>
             <button
               onClick={() => setMode('hydroponic')}
@@ -2924,16 +2832,6 @@ export function SignalScope() {
                 <span className="text-emerald-500 flex items-center gap-1">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping"></span>
                   LIVE SCOPE
-                </span>
-              </>
-            ) : mode === 'spectrum' ? (
-              <>
-                <span className="text-sky-400">CH1: ACELERÓMETRO (VIBRACIÓN)</span>
-                <span>FFT RANGE: 0 - 500 Hz</span>
-                <span>Y-AXIS: dB (RMS)</span>
-                <span className="text-sky-400 flex items-center gap-1">
-                  <span className="w-1.5 h-1.5 rounded-full bg-sky-400 animate-ping"></span>
-                  FFT SPECTRUM
                 </span>
               </>
             ) : mode === 'hydroponic' ? (
@@ -3017,7 +2915,7 @@ export function SignalScope() {
               </div>
             </div>
           ) : (
-            <div className={`relative aspect-[16/8] bg-[#02050b] rounded-lg overflow-hidden border ${mode === 'spectrum' ? 'border-sky-500/10' : mode === 'hydroponic' ? 'border-cyan-500/10' : 'border-emerald-500/10'} flex items-center justify-center`}>
+            <div className={`relative w-full h-full min-h-[320px] bg-[#02050b] rounded-lg overflow-hidden border ${mode === 'spectrum' ? 'border-sky-500/10' : mode === 'hydroponic' ? 'border-cyan-500/10' : 'border-emerald-500/10'} flex items-center justify-center`}>
               <canvas
                 ref={canvasRef}
                 width={640}
@@ -3033,17 +2931,6 @@ export function SignalScope() {
                 <span>{waveType === 'ecg' ? 'FC Estimada' : waveType === 'emg' ? 'Contracciones' : 'Frecuencia Real'}: {frequency} {waveType === 'ecg' ? 'BPM' : 'Hz'}</span>
                 <span>Muestreo: {waveType === 'ecg' ? '250 S/s' : '1000 S/s'}</span>
                 <span>Filtro Notch: 60Hz ON</span>
-              </>
-            ) : mode === 'spectrum' ? (
-              <>
-                <span>Rango de FFT: 0 - 500 Hz</span>
-                <span>Resolución: 1.25 Hz / bin</span>
-                <span className="text-sky-400 font-bold">Diag: {
-                  motorState === 'normal' ? 'SALUDABLE' :
-                    motorState === 'unbalance' ? 'FALLA: DESBALANCE' :
-                      motorState === 'misalignment' ? 'FALLA: DESALINEACIÓN' :
-                        'FALLA: RODAMIENTOS'
-                }</span>
               </>
             ) : mode === 'hydroponic' ? (
               <>
@@ -3080,13 +2967,11 @@ export function SignalScope() {
             <span className="text-[10px] font-mono text-slate-400 uppercase tracking-widest block border-b border-slate-800 pb-2">
               {mode === 'oscilloscope'
                 ? 'Generador de Funciones & Bio-Señales'
-                : mode === 'spectrum'
-                  ? 'Mantenimiento Predictivo Motor'
-                  : mode === 'hydroponic'
-                    ? 'Panel de Control Hidropónico IoT'
-                    : mode === 'mining_helmet'
-                      ? 'Controles de Casco Minero IoT'
-                      : 'API Geolinker Telemetría & Flotas IoT'}
+                : mode === 'hydroponic'
+                  ? 'Panel de Control Hidropónico IoT'
+                  : mode === 'mining_helmet'
+                    ? 'Controles de Casco Minero IoT'
+                    : 'API Geolinker Telemetría & Flotas IoT'}
             </span>
 
             {mode === 'oscilloscope' ? (
@@ -3136,34 +3021,6 @@ export function SignalScope() {
                       </button>
                     </div>
                   </div>
-                </div>
-              </div>
-            ) : mode === 'spectrum' ? (
-              /* Motor Diagnosis Select */
-              <div className="flex flex-col gap-2">
-                <span className="text-xs font-mono text-slate-300">Estados de Falla de Motor Eléctrico</span>
-                <div className="flex flex-col gap-1.5 bg-slate-950 p-2 rounded-xl border border-slate-900">
-                  {[
-                    { id: 'normal', name: 'Estado Saludable (Normal)', desc: 'Fundamental de giro limpia a 60 Hz sin picos de falla.', color: 'bg-emerald-400', labelColor: 'text-emerald-400' },
-                    { id: 'unbalance', name: 'Desbalance de Rotor', desc: 'Amplitud 1x RPM excesiva por asimetría de masa.', color: 'bg-red-400', labelColor: 'text-red-400' },
-                    { id: 'misalignment', name: 'Desalineación de Eje', desc: 'Fuerte pico en 2x (120 Hz) en acople de transmisión.', color: 'bg-amber-400', labelColor: 'text-amber-400' },
-                    { id: 'bearing_fault', name: 'Fallas en Rodamientos (BPFI)', desc: 'Clústeres de alta frecuencia y ruido de desgaste severo.', color: 'bg-rose-400', labelColor: 'text-rose-400' }
-                  ].map((m) => (
-                    <button
-                      key={m.id}
-                      onClick={() => setMotorState(m.id as any)}
-                      className={`flex flex-col items-start text-left p-2.5 rounded-lg border transition-all cursor-pointer ${motorState === m.id
-                        ? 'bg-sky-500/10 border-sky-500/30 text-white'
-                        : 'border-transparent text-slate-400 hover:bg-slate-900/40 hover:text-slate-200'
-                        }`}
-                    >
-                      <span className={`text-[11px] font-mono font-bold flex items-center gap-1.5 ${motorState === m.id ? 'text-sky-400' : 'text-slate-300'}`}>
-                        <span className={`w-1.5 h-1.5 rounded-full ${m.color}`} />
-                        {m.name}
-                      </span>
-                      <span className="text-[10px] text-slate-500 mt-0.5 leading-tight">{m.desc}</span>
-                    </button>
-                  ))}
                 </div>
               </div>
             ) : mode === 'hydroponic' ? (
@@ -3790,11 +3647,11 @@ export function SignalScope() {
             )}
 
             {/* Amplitude Slider / Ambient Temp Slider */}
-            {mode !== 'hydroponic' ? (
+            {mode === 'oscilloscope' && (
               <div className="flex flex-col gap-1">
                 <div className="flex justify-between items-center text-xs font-mono">
-                  <span className="text-slate-300">{mode === 'oscilloscope' ? 'Amplitud de Entrada' : 'Escala de FFT'}</span>
-                  <span className="text-emerald-400 font-bold">{(amplitude * 5).toFixed(1)} {mode === 'oscilloscope' ? 'Vpp' : 'g (RMS)'}</span>
+                  <span className="text-slate-300">Amplitud de Entrada</span>
+                  <span className="text-emerald-400 font-bold">{(amplitude * 5).toFixed(1)} Vpp</span>
                 </div>
                 <input
                   type="range"
@@ -3805,8 +3662,14 @@ export function SignalScope() {
                   onChange={(e) => setAmplitude(Number(e.target.value))}
                   className="w-full h-1 bg-slate-950 rounded-lg appearance-none cursor-pointer accent-emerald-400"
                 />
+                <div className="flex justify-between text-[9px] font-mono text-slate-500 mt-1">
+                  <span>0.5 Vpp (Mínimo)</span>
+                  <span>2.5 Vpp (Estándar)</span>
+                  <span>5.0 Vpp (Máximo)</span>
+                </div>
               </div>
-            ) : (
+            )}
+            {mode === 'hydroponic' && (
               <div className="flex flex-col gap-1">
                 <div className="flex justify-between items-center text-xs font-mono">
                   <span className="text-slate-300">Temperatura del Agua / Entorno</span>
@@ -3825,23 +3688,25 @@ export function SignalScope() {
             )}
 
             {/* Noise Emulation Slider */}
-            <div className="flex flex-col gap-1">
-              <div className="flex justify-between items-center text-xs font-mono">
-                <span className="text-slate-300">
-                  {mode === 'oscilloscope' ? 'Interferencia de Línea (EMC)' : mode === 'spectrum' ? 'Ruido Blanco de Fondo' : mode === 'hydroponic' ? 'Inestabilidad Lectura Sensor (WiFi)' : 'Interferencia Electromagnética Minera'}
-                </span>
-                <span className="text-emerald-400 font-bold">{(noiseLevel * 100).toFixed(0)}%</span>
+            {mode !== 'mining_helmet' && (
+              <div className="flex flex-col gap-1">
+                <div className="flex justify-between items-center text-xs font-mono">
+                  <span className="text-slate-300">
+                    {mode === 'oscilloscope' ? 'Interferencia de Línea (EMC)' : mode === 'spectrum' ? 'Ruido Blanco de Fondo' : mode === 'hydroponic' ? 'Inestabilidad Lectura Sensor (WiFi)' : ''}
+                  </span>
+                  <span className="text-emerald-400 font-bold">{(noiseLevel * 100).toFixed(0)}%</span>
+                </div>
+                <input
+                  type="range"
+                  min="0.0"
+                  max="0.4"
+                  step="0.02"
+                  value={noiseLevel}
+                  onChange={(e) => setNoiseLevel(Number(e.target.value))}
+                  className="w-full h-1 bg-slate-950 rounded-lg appearance-none cursor-pointer accent-emerald-400"
+                />
               </div>
-              <input
-                type="range"
-                min="0.0"
-                max="0.4"
-                step="0.02"
-                value={noiseLevel}
-                onChange={(e) => setNoiseLevel(Number(e.target.value))}
-                className="w-full h-1 bg-slate-950 rounded-lg appearance-none cursor-pointer accent-emerald-400"
-              />
-            </div>
+            )}
 
           </div>
         </div>
@@ -3850,24 +3715,20 @@ export function SignalScope() {
         <div className="col-span-full lg:col-span-12 w-full mt-2">
           <div className={`bg-slate-900/40 p-4 sm:p-5 rounded-xl flex flex-col sm:flex-row items-start gap-3.5 border ${mode === 'oscilloscope'
             ? 'border-emerald-900/30'
-            : mode === 'spectrum'
-              ? 'border-sky-900/30'
-              : mode === 'hydroponic'
-                ? 'border-cyan-900/30'
-                : mode === 'mining_helmet'
-                  ? 'border-amber-900/30'
-                  : 'border-purple-900/30'
+            : mode === 'hydroponic'
+              ? 'border-cyan-900/30'
+              : mode === 'mining_helmet'
+                ? 'border-amber-900/30'
+                : 'border-purple-900/30'
             }`}>
             <Cpu className={`w-5 h-5 shrink-0 mt-0.5 ${mode === 'oscilloscope'
               ? 'text-emerald-400'
-              : mode === 'spectrum'
-                ? 'text-sky-400'
-                : mode === 'hydroponic'
-                  ? 'text-cyan-400'
-                  : mode === 'mining_helmet'
-                    ? 'text-amber-400'
-                    : 'text-purple-400'
-              }`} />
+              : mode === 'hydroponic'
+                ? 'text-cyan-400'
+                : mode === 'mining_helmet'
+                  ? 'text-amber-400'
+                  : 'text-purple-400'
+                }`} />
             <div className="text-xs sm:text-sm leading-relaxed text-slate-300 flex-1">
               {mode === 'oscilloscope' ? (
                 waveType === 'ecg' || waveType === 'emg' ? (
@@ -3881,11 +3742,6 @@ export function SignalScope() {
                     Este osciloscopio simula el ruido electromagnético que se experimenta en minería o industria. En firmware C++, Rodrigo implementa algoritmos de filtrado Butterworth e inductores shunt de precisión para estabilizar estas señales físicas.
                   </>
                 )
-              ) : mode === 'spectrum' ? (
-                <>
-                  <strong className="text-sky-400 block font-display mb-0.5">Análisis Vibracional & Mantenimiento Predictivo</strong>
-                  La detección temprana de fallas en motores mediante firmas de frecuencia (FFT) es vital en la industria pesada. Al capturar vibraciones con acelerómetros industriales, Rodrigo procesa los espectros armónicos para diagnosticar problemas mecánicos antes de que ocurra una parada catastrófica.
-                </>
               ) : mode === 'hydroponic' ? (
                 <>
                   <strong className="text-cyan-400 block font-display mb-0.5">Automatización de Cultivo Hidropónico IoT</strong>
