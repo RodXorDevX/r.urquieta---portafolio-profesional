@@ -103,7 +103,7 @@ export default function App() {
               </div>
               <div>
                 <span className="font-display font-bold text-white tracking-tight block text-sm leading-none">Rodrigo Urquieta</span>
-                <span className="text-[10px] font-mono text-slate-400 block mt-1">Full-Stack & Hardware</span>
+                <span className="text-[10px] font-mono text-slate-400 block mt-1">Full-Stack & Electronics</span>
               </div>
             </div>
 
@@ -218,15 +218,15 @@ export default function App() {
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 mt-2">
               <div className="p-4 bg-slate-900/40 border border-slate-850 rounded-xl">
                 <span className="block text-2xl font-mono font-bold text-white leading-none">10+</span>
-                <span className="block text-[10px] font-mono text-slate-500 uppercase tracking-wider mt-1.5">Años de Experiencia</span>
+                <span className="block text-[10px] font-mono text-slate-500 uppercase tracking-wider mt-1.5">Años de Experiencia Profesional</span>
               </div>
               <div className="p-4 bg-slate-900/40 border border-slate-850 rounded-xl">
-                <span className="block text-2xl font-mono font-bold text-white leading-none">300+</span>
+                <span className="block text-2xl font-mono font-bold text-white leading-none">500+</span>
                 <span className="block text-[10px] font-mono text-slate-500 uppercase tracking-wider mt-1.5">Equipos Diagnosticados y Reparados</span>
               </div>
               <div className="p-4 bg-slate-900/40 border border-slate-850 rounded-xl col-span-2 sm:col-span-1">
                 <span className="block text-2xl font-mono font-bold text-white leading-none">100%</span>
-                <span className="block text-[10px] font-mono text-slate-500 uppercase tracking-wider mt-1.5">Integración Física-Digital</span>
+                <span className="block text-[10px] font-mono text-slate-500 uppercase tracking-wider mt-1.5"> Funcional de Integración Física-Digital</span>
               </div>
             </div>
 
