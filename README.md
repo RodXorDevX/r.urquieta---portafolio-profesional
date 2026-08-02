@@ -1,6 +1,6 @@
 # 🚀 Rodrigo Urquieta - Portafolio Profesional
 
-Portafolio web interactivo y moderno que presenta la trayectoria profesional de **Rodrigo Urquieta Carvajal**, un ingeniero multidisciplinario que combina el desarrollo de software Full-Stack con la ingeniería de hardware, firmware y automatización industrial.
+Portafolio web interactivo y moderno que presenta la trayectoria profesional de **Rodrigo Urquieta Carvajal**, un Desarrollador multidisciplinario que combina el desarrollo de software Full-Stack con la ingeniería de hardware, firmware y automatización industrial.
 
 ## ✨ Características
 
