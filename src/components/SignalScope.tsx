@@ -423,12 +423,6 @@ function GoogleMapsFleetView({
     return GEOLINKER_MAPS_API_KEY || '';
   });
 
-  useEffect(() => {
-    if (typeof window !== 'undefined' && !window.localStorage.getItem('GEOLINKER_API_KEY')) {
-      window.localStorage.setItem('GEOLINKER_API_KEY', GEOLINKER_MAPS_API_KEY);
-    }
-  }, []);
-
   const center = selectedIndustry === 'forestal'
     ? { lat: -37.2400, lng: -72.6100 }
     : { lat: -22.3150, lng: -68.9000 };
@@ -493,12 +487,12 @@ function GoogleMapsFleetView({
           {/* Direct Key Entry Form */}
           <form onSubmit={handleSaveKey} className="flex flex-col gap-2 bg-slate-950 p-2.5 rounded-lg border border-slate-800">
             <label className="text-[10px] text-slate-300 font-semibold block">
-              Ingrese su Token de Geolinker (ej. cd_rod_310726_8r1Q0n) o API Key de Google Maps:
+              Ingrese su Token de Geolinker o API Key de Google Maps:
             </label>
             <div className="flex gap-2">
               <input
                 type="text"
-                placeholder="Pegue aquí su API Key o Token (ej. cd_rod_... / AIzaSy...)"
+                placeholder="Pegue aquí su API Key o Token (ej. AIzaSy...)"
                 value={keyInput}
                 onChange={(e) => setKeyInput(e.target.value)}
                 className="flex-1 bg-slate-900 border border-slate-700 focus:border-purple-500 text-white text-xs px-3 py-1.5 rounded-lg outline-none font-mono placeholder:text-slate-600"
@@ -512,14 +506,14 @@ function GoogleMapsFleetView({
               </button>
             </div>
             <span className="text-[8.5px] text-slate-400">
-              Soporta Tokens Geolinker (ej. cd_rod_310726_8r1Q0n) y Claves de Google Maps.
+              Soporta Tokens Geolinker y Claves de Google Maps (AIza...).
             </span>
           </form>
 
           {/* Alternative instruction note */}
           <div className="text-[9px] text-slate-400 bg-slate-950/60 p-2 rounded-lg border border-slate-900 flex justify-between items-center">
             <span>
-              💡 <strong>En AI Studio:</strong> Menú superior <strong>⚙️ Settings / Secrets</strong> → crear variable <code className="text-purple-300 font-bold">GEOLINKER_API_KEY</code>.
+              💡 También puede definirse en el despliegue con la variable de entorno <code className="text-purple-300 font-bold">VITE_GEOLINKER_API_KEY</code>.
             </span>
           </div>
         </div>
@@ -572,7 +566,6 @@ function GoogleMapsFleetView({
             defaultCenter={center}
             defaultZoom={13}
             mapTypeId="hybrid"
-            internalUsageAttributionIds={['gmp_mcp_codeassist_v1_aistudio']}
             style={{ width: '100%', height: '100%' }}
             gestureHandling="greedy"
             disableDefaultUI={false}

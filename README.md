@@ -31,35 +31,34 @@ Portafolio web interactivo y moderno que presenta la trayectoria profesional de 
 - **Geolinker API** - Simulación de telemetría IoT/GPS
 
 ### Servicios & APIs
-- **Express.js** - Backend modular (opcional)
-- **PostgreSQL** - Base de datos relacional
-- **WebSocket** - Comunicación tiempo real
-- **REST API** - Arquitectura desacoplada
+- **OSRM** - Rutas viales reales para el simulador de flotas (con respaldo offline)
+- **Telemetría simulada** - Flujo de paquetes IoT/GPS generado en el navegador (sin backend)
 
 ## 📦 Instalación
 
 **Prerrequisitos:**
-- Node.js 18+ 
-- npm o yarn
+- Node.js 20+
+- pnpm
 
 **Pasos:**
 
 1. **Instalar dependencias:**
    ```bash
-   npm install
+   pnpm install
    ```
 
 2. **Configurar variables de entorno:**
    
-   Crea un archivo `.env.local` en la raíz del proyecto:
+   Opcional. Copia `.env.example` a `.env.local`:
    ```env
-   GEMINI_API_KEY=tu_clave_aqui
-   GEOLINKER_API_KEY=tu_clave_aqui (opcional)
+   # Key de Google Maps (AIza...) para la vista satelital.
+   # Sin ella se usa el mapa Leaflet, que no requiere key.
+   VITE_GEOLINKER_API_KEY=
    ```
 
 3. **Ejecutar en modo desarrollo:**
    ```bash
-   npm run dev
+   pnpm dev
    ```
    
    La aplicación estará disponible en `http://localhost:3000`
@@ -125,15 +124,15 @@ El portafolio incluye 4 simuladores técnicos interactivos:
 
 ```bash
 # Desarrollo
-npm run dev          # Inicia servidor de desarrollo (localhost:3000)
+pnpm dev             # Inicia servidor de desarrollo (localhost:3000)
 
 # Producción
-npm run build        # Construye para producción
-npm run preview      # Previsualiza build de producción
+pnpm build           # Construye para producción
+pnpm preview         # Previsualiza build de producción
 
 # Mantenimiento
-npm run clean        # Limpia dist y server.js
-npm run lint         # Verificación TypeScript
+pnpm clean           # Limpia dist
+pnpm lint            # Verificación TypeScript
 ```
 
 ## 🎨 Personalización
@@ -163,21 +162,13 @@ Edita `src/data.ts` para modificar:
 ## 🚀 Despliegue
 
 ### Vercel (Recomendado)
-```bash
-npm run build
-# Sube carpeta 'dist' a Vercel
-```
+Conecta el repositorio en Vercel: `vercel.json` ya define la instalación con pnpm y la salida en `dist`.
+Si quieres la vista satelital de Google Maps, agrega `VITE_GEOLINKER_API_KEY` en *Environment Variables*.
 
-### Netlify
+### Otro hosting estático (Netlify, GitHub Pages, etc.)
 ```bash
-npm run build
-# Sube carpeta 'dist' a Netlify
-```
-
-### Docker
-```bash
-docker build -t portfolio-rodri .
-docker run -p 3000:3000 portfolio-rodri
+pnpm build
+# Publica la carpeta 'dist'
 ```
 
 ## 📄 Licencia

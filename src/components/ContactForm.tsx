@@ -62,9 +62,20 @@ export function ContactForm() {
   const matchDetails = getMatchFeedback();
 
   // Prefilled links
-  const mailtoLink = `mailto:${PERSONAL_INFO.email}?subject=Cotizacion de Proyecto: ${projectType.toUpperCase()}&body=Hola Rodrigo,%0D%0A%0D%0ATengo un proyecto del tipo ${projectType} (${projectScope}) con urgencia ${urgency}. Me gustaría conversar sobre cómo podemos trabajar juntos.%0D%0A%0D%0AMensaje adicional: ${encodeURIComponent(customMessage)}%0D%0A%0D%0ASaludos.`;
-  
-  const whatsappLink = `https://wa.me/56979748655?text=Hola%20Rodrigo,%20vengo%20de%20tu%20portafolio.%20Tengo%20un%20proyecto%20de%20*${projectType.toUpperCase()}*%20con%20alcance%20*${projectScope}*%20y%20urgencia%20*${urgency}*.%20¿Hablamos?`;
+  const mailSubject = `Cotización de Proyecto: ${projectType.toUpperCase()}`;
+  const mailBody = [
+    'Hola Rodrigo,',
+    '',
+    `Tengo un proyecto del tipo ${projectType} (${projectScope}) con urgencia ${urgency}. Me gustaría conversar sobre cómo podemos trabajar juntos.`,
+    '',
+    `Mensaje adicional: ${customMessage}`,
+    '',
+    'Saludos.',
+  ].join('\r\n');
+  const mailtoLink = `mailto:${PERSONAL_INFO.email}?subject=${encodeURIComponent(mailSubject)}&body=${encodeURIComponent(mailBody)}`;
+
+  const whatsappText = `Hola Rodrigo, vengo de tu portafolio. Tengo un proyecto de *${projectType.toUpperCase()}* con alcance *${projectScope}* y urgencia *${urgency}*. ¿Hablamos?`;
+  const whatsappLink = `${PERSONAL_INFO.whatsapp}?text=${encodeURIComponent(whatsappText)}`;
 
   const copyEmailToClipboard = () => {
     navigator.clipboard.writeText(PERSONAL_INFO.email);

@@ -34,7 +34,9 @@ export interface GeolinkerApiConfig {
   syncIntervalMs: number;
 }
 
-export const DEFAULT_GEOLINKER_API_KEY = 'cd_rod_310726_8r1Q0n';
+// Public demo label: the telemetry is simulated client-side and this value is never sent anywhere.
+// To use a real token or a Google Maps key (AIza...), set VITE_GEOLINKER_API_KEY in the environment.
+export const DEFAULT_GEOLINKER_API_KEY = 'geolinker-demo';
 
 export function resolveGeolinkerApiKey(): string {
   if (typeof window !== 'undefined') {
@@ -43,9 +45,8 @@ export function resolveGeolinkerApiKey(): string {
   }
 
   const envKey =
-    (import.meta as any).env?.VITE_GEOLINKER_API_KEY ||
+    import.meta.env.VITE_GEOLINKER_API_KEY ||
     (globalThis as any).GEOLINKER_API_KEY ||
-    (globalThis as any).GEOLINKER_MAP_API_KEY ||
     '';
 
   if (envKey && envKey !== 'YOUR_API_KEY') {
