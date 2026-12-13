@@ -28,11 +28,13 @@ Portafolio web interactivo y moderno que presenta la trayectoria profesional de 
 ### Mapas & Geolocalización
 - **Leaflet** - Mapas interactivos open-source
 - **Google Maps Platform** - Visualización satelital alternativa
-- **Geolinker API** - Simulación de telemetría IoT/GPS
+- **CircuitDigest GeoLinker** - Destino real de la telemetría GPS de la flota
 
-### Servicios & APIs
-- **OSRM** - Rutas viales reales para el simulador de flotas (con respaldo offline)
-- **Telemetría simulada** - Flujo de paquetes IoT/GPS generado en el navegador (sin backend)
+### Backend
+- **Vercel Functions** - `GET /api/fleet` (TypeScript, runtime Node)
+- **Upstash Redis** - Candado de envío, turnos, contador diario e historial
+- **OSRM** - Rutas viales reales, pre-calculadas con `pnpm fleet:routes`
+- **Vitest** - Tests de la simulación, el cliente GeoLinker y el handler
 
 ## 📦 Instalación
 
@@ -49,11 +51,13 @@ Portafolio web interactivo y moderno que presenta la trayectoria profesional de 
 
 2. **Configurar variables de entorno:**
    
-   Opcional. Copia `.env.example` a `.env.local`:
+   Copia `.env.example` a `.env.local` y completa lo que necesites (todo es opcional en local):
    ```env
-   # Key de Google Maps (AIza...) para la vista satelital.
-   # Sin ella se usa el mapa Leaflet, que no requiere key.
-   VITE_GEOLINKER_API_KEY=
+   GEOLINKER_API_KEY=""          # clave de CircuitDigest (solo servidor, NUNCA con prefijo VITE_)
+   GEOLINKER_DAILY_CAP="2000"    # tope de envíos diarios a GeoLinker
+   UPSTASH_REDIS_REST_URL=""     # sin Upstash se usa memoria del proceso
+   UPSTASH_REDIS_REST_TOKEN=""
+   VITE_GOOGLE_MAPS_API_KEY=""   # opcional: Google Maps satelital; sin ella, Leaflet
    ```
 
 3. **Ejecutar en modo desarrollo:**
@@ -61,7 +65,7 @@ Portafolio web interactivo y moderno que presenta la trayectoria profesional de 
    pnpm dev
    ```
    
-   La aplicación estará disponible en `http://localhost:3000`
+   La aplicación estará disponible en `http://localhost:3000`, y `pnpm dev` también sirve `/api/fleet`.
 
 ## 🏗️ Estructura del Proyecto
 
@@ -75,14 +79,19 @@ Portafolio web interactivo y moderno que presenta la trayectoria profesional de 
 │   │   ├── SkillMatrix.tsx          # Matriz de habilidades
 │   │   ├── ExperienceTimeline.tsx   # Timeline profesional
 │   │   └── ContactForm.tsx          # Formulario de contacto
-│   ├── services/          # Servicios y APIs
-│   │   ├── geolinkerApi.ts          # Cliente API telemetría IoT
-│   │   └── roadRouting.ts           # Servicio de rutas viales
+│   ├── fleet/             # Flota en vivo (compartido por navegador y servidor)
+│   │   ├── sim.ts                   # Simulación determinista: estado = f(hora)
+│   │   ├── fleetRoutes.ts           # Rutas pre-calculadas (generado)
+│   │   └── useLiveFleet.ts          # Hook: consulta /api/fleet y anima
 │   ├── data.ts            # Datos estáticos (proyectos, experiencia, etc.)
 │   ├── types.ts           # Definiciones TypeScript
 │   ├── App.tsx            # Componente principal
 │   ├── main.tsx           # Punto de entrada
 │   └── index.css          # Estilos globales
+├── api/fleet.ts           # Función de Vercel: GET /api/fleet
+├── server/                # Cliente GeoLinker, store (Upstash/memoria) y handler
+├── scripts/               # build-fleet-routes.ts (OSRM → src/fleet/fleetRoutes.ts)
+├── tests/                 # Vitest
 ├── public/                # Archivos estáticos
 ├── index.html             # Template HTML
 ├── vite.config.ts         # Configuración de Vite
@@ -114,11 +123,15 @@ El portafolio incluye 4 simuladores técnicos interactivos:
 - Sistema de presión positiva
 - Telemetría LoRaWAN Mesh
 
-### 4. 🚚 Flota GPS & Drones
-- Rastreo satelital en tiempo real
-- Industrias: Forestal y Minera
-- Unidades: Camiones, drones, maquinaria
-- Monitoreo de combustible, batería, geocercas
+### 4. 🚚 Flota GPS & Drones (en vivo con CircuitDigest GeoLinker)
+- Industrias: Forestal y Minera; 8 unidades entre camiones, escolta y drones
+- Monitoreo de combustible, batería, temperatura, humedad y vibración
+- **En vivo de verdad**: la posición de cada unidad se calcula a partir de la hora, así que todos los
+  visitantes ven la misma flota en el mismo lugar
+- **Integración real**: `GET /api/fleet` envía, como máximo una vez cada 10 s, una unidad por turnos a
+  `POST https://www.circuitdigest.cloud/api/v1/geolinker`; el panel muestra el código HTTP real de cada envío
+- Límites: 1 llamada cada 10 s (límite de GeoLinker) y un tope diario configurable (`GEOLINKER_DAILY_CAP`)
+- Los botones "Reabastecer" y "Simular Alerta" solo afectan la vista de quien los usa (30 s)
 
 ## 📂 Scripts Disponibles
 
@@ -133,6 +146,8 @@ pnpm preview         # Previsualiza build de producción
 # Mantenimiento
 pnpm clean           # Limpia dist
 pnpm lint            # Verificación TypeScript
+pnpm test            # Tests (Vitest)
+pnpm fleet:routes    # Regenera las rutas de la flota con OSRM
 ```
 
 ## 🎨 Personalización
@@ -162,14 +177,14 @@ Edita `src/data.ts` para modificar:
 ## 🚀 Despliegue
 
 ### Vercel (Recomendado)
-Conecta el repositorio en Vercel: `vercel.json` ya define la instalación con pnpm y la salida en `dist`.
-Si quieres la vista satelital de Google Maps, agrega `VITE_GEOLINKER_API_KEY` en *Environment Variables*.
+1. Conecta el repositorio en Vercel: `vercel.json` ya define la instalación con pnpm y la salida en `dist`;
+   la función `api/fleet.ts` se despliega sola.
+2. En *Settings → Environment Variables* agrega `GEOLINKER_API_KEY`, `UPSTASH_REDIS_REST_URL` y
+   `UPSTASH_REDIS_REST_TOKEN` (y opcionalmente `GEOLINKER_DAILY_CAP` y `VITE_GOOGLE_MAPS_API_KEY`).
+3. Crea la base Redis en Upstash en la región más cercana a tus funciones de Vercel.
 
-### Otro hosting estático (Netlify, GitHub Pages, etc.)
-```bash
-pnpm build
-# Publica la carpeta 'dist'
-```
+> En un hosting solo estático (Netlify, GitHub Pages) el sitio funciona, pero sin `/api/fleet`:
+> la flota se anima con el reloj local y el panel muestra "Sin conexión con el servidor".
 
 ## 📄 Licencia
 
