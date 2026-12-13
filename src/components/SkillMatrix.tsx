@@ -1,11 +1,23 @@
 import React, { useState } from 'react';
-import { motion } from 'motion/react';
-import { SKILL_CATEGORIES, CERTIFICATIONS } from '../data';
-import { Code, Cpu, Layers, Settings, Search, Award, GraduationCap, ArrowRight } from 'lucide-react';
+import { motion, useReducedMotion } from 'motion/react';
+import { SKILL_CATEGORIES, CERTIFICATIONS, PERSONAL_INFO } from '../data';
+import { skillMatches } from '../skills/skillSearch';
+import { Code, Cpu, Layers, Settings, Search, Award, GraduationCap, ExternalLink } from 'lucide-react';
+
+/** Short, unambiguous tab labels; the full category name goes in aria-label and title. */
+const TAB_LABELS: Record<string, string> = {
+  fullstack: 'Web',
+  firmware: 'Firmware',
+  hardware: 'Hardware/PCB',
+  industrial: 'Industrial',
+};
+
+const LINKEDIN_CERTIFICATIONS_URL = `${PERSONAL_INFO.linkedin.replace(/\/$/, '')}/details/certifications/`;
 
 export function SkillMatrix() {
   const [activeTab, setActiveTab] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const reduceMotion = useReducedMotion();
 
   const getCategoryIcon = (iconName: string) => {
     switch (iconName) {
@@ -21,10 +33,13 @@ export function SkillMatrix() {
     return cat.id === activeTab;
   });
 
-  // Flat list of all matching skills for search
-  const matchesSearch = (skillName: string) => {
-    if (!searchQuery) return true;
-    return skillName.toLowerCase().includes(searchQuery.toLowerCase());
+  const visibleCategories = filteredCategories
+    .map(cat => ({ ...cat, skills: cat.skills.filter(s => skillMatches(s, searchQuery)) }))
+    .filter(cat => cat.skills.length > 0);
+
+  const clearFilters = () => {
+    setSearchQuery('');
+    setActiveTab('all');
   };
 
   return (
@@ -41,22 +56,25 @@ export function SkillMatrix() {
           <div className="relative flex items-center bg-slate-950 rounded-xl border border-slate-850 px-3 py-1.5 focus-within:border-emerald-500/40 transition-all">
             <Search className="w-4 h-4 text-slate-500 mr-2 shrink-0" />
             <input
-              type="text"
+              type="search"
+              aria-label="Buscar tecnología"
               placeholder="Buscar tecnología (ej: React, KiCad)..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="bg-transparent text-xs text-white placeholder-slate-500 focus:outline-none w-full sm:w-[220px]"
             />
             {searchQuery && (
-              <button onClick={() => setSearchQuery('')} className="text-slate-500 hover:text-slate-300 text-[10px] font-mono cursor-pointer">
+              <button type="button" onClick={() => setSearchQuery('')} aria-label="Limpiar búsqueda" className="text-slate-500 hover:text-slate-300 text-[10px] font-mono cursor-pointer">
                 Limpiar
               </button>
             )}
           </div>
 
           {/* Category Tabs */}
-          <div className="flex bg-slate-950 p-1 rounded-xl border border-slate-900 overflow-x-auto whitespace-nowrap">
+          <div role="group" aria-label="Filtrar por categoría" className="flex bg-slate-950 p-1 rounded-xl border border-slate-900 overflow-x-auto whitespace-nowrap">
             <button
+              type="button"
+              aria-pressed={activeTab === 'all'}
               onClick={() => setActiveTab('all')}
               className={`text-xs font-mono px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
                 activeTab === 'all' ? 'bg-emerald-500/10 text-emerald-400 font-medium' : 'text-slate-400 hover:text-slate-200'
@@ -66,14 +84,18 @@ export function SkillMatrix() {
             </button>
             {SKILL_CATEGORIES.map(cat => (
               <button
+                type="button"
                 key={cat.id}
+                aria-pressed={activeTab === cat.id}
+                aria-label={cat.name}
+                title={cat.name}
                 onClick={() => setActiveTab(cat.id)}
                 className={`text-xs font-mono px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer ${
                   activeTab === cat.id ? 'bg-emerald-500/10 text-emerald-400 font-medium' : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
                 {getCategoryIcon(cat.icon)}
-                <span className="hidden sm:inline">{cat.name.split(' ')[0]}</span>
+                <span className="hidden sm:inline">{TAB_LABELS[cat.id] ?? cat.name}</span>
               </button>
             ))}
           </div>
@@ -81,15 +103,25 @@ export function SkillMatrix() {
       </div>
 
       {/* Bento Layout / Skill bars */}
+      {visibleCategories.length === 0 ? (
+        <div role="status" className="flex flex-col items-center gap-3 py-12 text-center border border-dashed border-slate-800 rounded-2xl">
+          <p className="text-sm text-slate-400 font-mono">
+            Sin resultados para <span className="text-slate-200">“{searchQuery.trim()}”</span>
+            {activeTab !== 'all' && ' en esta categoría'}
+          </p>
+          <button
+            type="button"
+            onClick={clearFilters}
+            className="text-xs font-mono px-3 py-1.5 rounded-lg bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20 transition-colors cursor-pointer"
+          >
+            Ver todas las habilidades
+          </button>
+        </div>
+      ) : (
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        {filteredCategories.map((cat, idx) => {
-          const matchedSkills = cat.skills.filter(s => matchesSearch(s.name));
-          
-          if (matchedSkills.length === 0) return null;
-
-          return (
+        {visibleCategories.map((cat, idx) => (
             <motion.div
-              initial={{ opacity: 0, y: 15 }}
+              initial={reduceMotion ? false : { opacity: 0, y: 15 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.3, delay: idx * 0.05 }}
               key={cat.id}
@@ -104,51 +136,23 @@ export function SkillMatrix() {
                 </div>
 
                 <div className="flex flex-col gap-4.5 mt-4">
-                  {matchedSkills.map((skill, sIdx) => (
-                    <div key={sIdx} className="flex flex-col gap-1.5 group">
+                  {cat.skills.map(skill => (
+                    <div key={skill.name} className="flex flex-col gap-1.5 group">
                       <div className="flex justify-between items-center text-xs">
                         <span className="font-semibold text-slate-200 group-hover:text-emerald-400 transition-colors font-mono">
                           {skill.name}
                         </span>
                         <span className="text-[9px] text-emerald-500/60 font-mono flex items-center gap-1">
-                          <span className="w-1 h-1 rounded-full bg-emerald-500 animate-ping"></span>
+                          <span aria-hidden="true" className="w-1 h-1 rounded-full bg-emerald-500"></span>
                           Activo
                         </span>
                       </div>
 
-                      {/* Animated transmission trace / data bus link */}
-                      <div className="h-3 bg-slate-950 rounded-lg overflow-hidden border border-slate-900/60 relative flex items-center px-2 group-hover:border-emerald-500/20 transition-colors">
-                        {/* Grid lines inside trace */}
+                      {/* Static data-bus trace; one packet crosses it on hover (skipped with reduced motion) */}
+                      <div aria-hidden="true" className="h-3 bg-slate-950 rounded-lg overflow-hidden border border-slate-900/60 relative flex items-center px-2 group-hover:border-emerald-500/20 transition-colors">
                         <div className="absolute inset-0 opacity-20 bg-[linear-gradient(90deg,rgba(16,185,129,0.15)_1px,transparent_1px)] bg-[size:8px_100%]"></div>
-                        
-                        {/* Pulse track line */}
-                        <div className="w-full h-[1px] bg-slate-800 relative">
-                          {/* Animated glowing packets */}
-                          <motion.div
-                            animate={{
-                              left: ["-20%", "120%"],
-                            }}
-                            transition={{
-                              duration: 2.5 + (sIdx % 3) * 0.6,
-                              repeat: Infinity,
-                              ease: "linear",
-                            }}
-                            className="absolute top-1/2 -translate-y-1/2 w-16 h-[2px] bg-gradient-to-r from-transparent via-emerald-400 to-transparent blur-[1px]"
-                          />
-                          
-                          {/* Secondary high-speed micro-packet */}
-                          <motion.div
-                            animate={{
-                              left: ["-10%", "110%"],
-                            }}
-                            transition={{
-                              duration: 1.5 + (sIdx % 2) * 0.4,
-                              repeat: Infinity,
-                              ease: "linear",
-                              delay: 0.3,
-                            }}
-                            className="absolute top-1/2 -translate-y-1/2 w-4 h-[2px] bg-gradient-to-r from-transparent via-emerald-300 to-transparent blur-[0.5px]"
-                          />
+                        <div className="w-full h-[1px] bg-slate-800 group-hover:bg-emerald-900/60 transition-colors relative">
+                          <div className="hidden motion-safe:group-hover:block motion-safe:animate-packet absolute top-1/2 -translate-y-1/2 w-16 h-[2px] bg-gradient-to-r from-transparent via-emerald-400 to-transparent blur-[1px]" />
                         </div>
                       </div>
 
@@ -162,9 +166,9 @@ export function SkillMatrix() {
                 </div>
               </div>
             </motion.div>
-          );
-        })}
+        ))}
       </div>
+      )}
 
       {/* Certifications and Studies subsection */}
       <div className="mt-6 bg-[#070c14] border border-slate-800 rounded-2xl p-6 sm:p-8 relative overflow-hidden">
@@ -176,14 +180,25 @@ export function SkillMatrix() {
           </div>
           <div>
             <h4 className="text-lg font-display font-bold text-white">Formación, Certificaciones y Educación Continua</h4>
-            <p className="text-xs text-slate-400 font-mono mt-0.5">Sólido respaldo académico y autoaprendizaje permanente en vanguardia tecnológica</p>
+            <p className="text-xs text-slate-400 font-mono mt-0.5">
+              Sólido know-how y aprendizaje permanente.{' '}
+              <a
+                href={LINKEDIN_CERTIFICATIONS_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-emerald-400 hover:text-emerald-300 underline-offset-2 hover:underline"
+              >
+                Ver certificados en LinkedIn
+                <ExternalLink aria-hidden="true" className="w-3 h-3" />
+              </a>
+            </p>
           </div>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {CERTIFICATIONS.map((cert, idx) => (
+          {CERTIFICATIONS.map(cert => (
             <div 
-              key={idx} 
+              key={cert.name}
               className="bg-slate-900/20 border border-slate-900 hover:border-slate-800 p-4 rounded-xl flex items-start gap-3 hover:bg-slate-900/30 transition-all duration-300"
             >
               <div className="mt-0.5 p-1 rounded bg-slate-950 text-emerald-400 border border-slate-800">

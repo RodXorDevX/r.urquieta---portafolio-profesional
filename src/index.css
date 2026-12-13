@@ -11,6 +11,15 @@
   --color-cyber-green-glow: #34d399;
   --color-pcb-copper: #f97316;
   --color-pcb-dark: #090d16;
+  /* Midpoint of slate-800 and slate-900; used across the site but not a Tailwind default */
+  --color-slate-850: oklch(24.4% 0.042 262.9);
+
+  /* One data packet crossing a skill trace, shown only on hover */
+  --animate-packet: packet 1.6s linear infinite;
+  @keyframes packet {
+    from { left: -20%; }
+    to { left: 120%; }
+  }
 }
 
 /* Custom styles for high-fidelity portfolio aesthetics */
