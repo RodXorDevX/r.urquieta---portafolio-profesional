@@ -1,4 +1,4 @@
-import type { FleetUnit, FleetUnitSnapshot } from './types';
+import type { FleetUnit, FleetUnitSnapshot } from './types.js';
 
 export function getUnitColor(unit: FleetUnit | FleetUnitSnapshot): string {
   if (unit.color) return unit.color;

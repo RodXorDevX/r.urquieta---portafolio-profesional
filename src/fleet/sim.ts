@@ -3,11 +3,9 @@
  * Servidor y navegador llaman a la misma función, así que todos ven la misma flota.
  * Módulo puro: sin Math.random, sin Date.now, sin APIs del navegador ni de Node.
  */
-import { BASE_FLEET } from './baseFleet';
-import routesJson from './fleetRoutes.json';
-import type { FleetUnit, FleetWaypoint } from './types';
-
-const ROUTES = routesJson as Record<string, FleetWaypoint[]>;
+import { BASE_FLEET } from './baseFleet.js';
+import { FLEET_ROUTES } from './fleetRoutes.js';
+import type { FleetUnit, FleetWaypoint } from './types.js';
 
 const GEOFENCE = { xMin: 420, xMax: 610, yMin: 200, yMax: 300 };
 const CRITICAL_LEVEL = 15;
@@ -191,5 +189,5 @@ function closedLoop(route: FleetWaypoint[]): FleetWaypoint[] {
 
 /** Estado de las 8 unidades en `nowMs`, en el orden de BASE_FLEET. */
 export function getFleetState(nowMs: number): FleetUnit[] {
-  return BASE_FLEET.map(base => computeUnitState(base, ROUTES[base.id] ?? base.route, nowMs));
+  return BASE_FLEET.map(base => computeUnitState(base, FLEET_ROUTES[base.id] ?? base.route, nowMs));
 }

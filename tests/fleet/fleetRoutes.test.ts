@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import routes from '../../src/fleet/fleetRoutes.json';
+import { FLEET_ROUTES } from '../../src/fleet/fleetRoutes';
 import { BASE_FLEET } from '../../src/fleet/baseFleet';
 import type { FleetWaypoint } from '../../src/fleet/types';
 
-const byId = routes as Record<string, FleetWaypoint[]>;
+const byId: Record<string, FleetWaypoint[]> = FLEET_ROUTES;
 
-describe('fleetRoutes.json', () => {
+describe('FLEET_ROUTES', () => {
   it('tiene ruta para las 8 unidades', () => {
     expect(Object.keys(byId).sort()).toEqual(BASE_FLEET.map(u => u.id).sort());
   });

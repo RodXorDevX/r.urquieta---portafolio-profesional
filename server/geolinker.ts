@@ -3,7 +3,7 @@
  * Solo se usa desde funciones del servidor: la API rechaza llamadas desde navegadores (CORS)
  * y la clave nunca debe llegar al cliente.
  */
-import type { FleetUnit, GeolinkerSendResult } from '../src/fleet/types';
+import type { FleetUnit, GeolinkerSendResult } from '../src/fleet/types.js';
 
 export const GEOLINKER_URL = 'https://www.circuitdigest.cloud/api/v1/geolinker';
 const TIME_ZONE = 'America/Santiago';

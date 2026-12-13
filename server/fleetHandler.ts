@@ -2,10 +2,10 @@
  * Lógica de GET /api/fleet: posiciones de la flota en este instante y, como máximo una vez
  * cada 10 s (candado compartido), el envío de una unidad a GeoLinker por turnos.
  */
-import { getFleetState } from '../src/fleet/sim';
-import type { FleetApiResponse, FleetUnitSnapshot, GeolinkerSendResult } from '../src/fleet/types';
-import { buildGeolinkerPayload, santiagoDateKey, sendToGeolinker } from './geolinker';
-import type { FleetStore } from './store';
+import { getFleetState } from '../src/fleet/sim.js';
+import type { FleetApiResponse, FleetUnitSnapshot, GeolinkerSendResult } from '../src/fleet/types.js';
+import { buildGeolinkerPayload, santiagoDateKey, sendToGeolinker } from './geolinker.js';
+import type { FleetStore } from './store.js';
 
 const LOCK_KEY = 'geolinker:lock';
 const ROUND_ROBIN_KEY = 'geolinker:rr';

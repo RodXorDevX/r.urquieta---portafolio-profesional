@@ -1,4 +1,4 @@
-import type { FleetUnit } from './types';
+import type { FleetUnit } from './types.js';
 
 export const BASE_FLEET: FleetUnit[] = [
   // --- INDUSTRIA FORESTAL (Región del Biobío, Chile) ---

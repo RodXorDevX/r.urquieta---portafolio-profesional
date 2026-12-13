@@ -1,7 +1,7 @@
 /**
- * Genera src/fleet/fleetRoutes.json: las rutas finales de cada unidad de la flota.
+ * Genera src/fleet/fleetRoutes.ts: las rutas finales de cada unidad de la flota.
  * Las rutas terrestres se ajustan a calles reales con OSRM (con respaldo spline si falla).
- * Se ejecuta a mano (`pnpm fleet:routes`) y el JSON resultante se commitea, para que
+ * Se ejecuta a mano (`pnpm fleet:routes`) y el archivo resultante se commitea, para que
  * servidor y navegador usen exactamente las mismas rutas.
  */
 import { writeFileSync } from 'node:fs';
@@ -10,7 +10,7 @@ import { BASE_FLEET } from '../src/fleet/baseFleet';
 import type { FleetWaypoint } from '../src/fleet/types';
 import { fetchRoadRoute } from './roadRouting';
 
-const OUTPUT = fileURLToPath(new URL('../src/fleet/fleetRoutes.json', import.meta.url));
+const OUTPUT = fileURLToPath(new URL('../src/fleet/fleetRoutes.ts', import.meta.url));
 
 const round = (n: number, decimals: number) => Number(n.toFixed(decimals));
 
@@ -44,7 +44,11 @@ async function main() {
     routes[unit.id] = route.map(w => ({ ...w, x: round(w.x, 2), y: round(w.y, 2), lat: round(w.lat, 6), lng: round(w.lng, 6) }));
     console.log(`${unit.id}: ${unit.route.length} → ${route.length} puntos`);
   }
-  writeFileSync(OUTPUT, JSON.stringify(routes, null, 2) + '\n');
+  const header =
+    '// Archivo generado por scripts/build-fleet-routes.ts (pnpm fleet:routes). No editar a mano.\n' +
+    "import type { FleetWaypoint } from './types.js';\n\n" +
+    'export const FLEET_ROUTES: Record<string, FleetWaypoint[]> = ';
+  writeFileSync(OUTPUT, header + JSON.stringify(routes) + ';\n');
   console.log(`Escrito ${OUTPUT}`);
 }
 
