@@ -9,7 +9,6 @@ import {
 import { APIProvider, Map, AdvancedMarker, Pin, InfoWindow, useMap } from '@vis.gl/react-google-maps';
 import { geolinkerApi, GeolinkerTelemetryPacket, resolveGeolinkerApiKey } from '../services/geolinkerApi';
 import { LeafletFleetView } from './LeafletFleetView';
-import { fetchRoadRoute } from '../services/roadRouting';
 import type { FleetUnit, FleetWaypoint } from '../fleet/types';
 import { BASE_FLEET as INITIAL_FLEET_UNITS } from '../fleet/baseFleet';
 import { getUnitColor } from '../fleet/unitColors';
@@ -357,39 +356,6 @@ export function SignalScope() {
       setGeolinkerPackets(prev => [packet, ...prev.slice(0, 19)]);
     });
     return () => unsub();
-  }, []);
-
-  // Snap ground vehicles (trucks, escort, machinery) to actual street/highway road paths
-  useEffect(() => {
-    let isMounted = true;
-
-    async function snapTrucksToRoads() {
-      const updatedUnits = await Promise.all(
-        INITIAL_FLEET_UNITS.map(async (unit) => {
-          if (unit.type === 'drone') {
-            return unit; // Drones fly direct aerial flight paths
-          }
-          const roadWaypoints = await fetchRoadRoute(unit.route, unit.type);
-          const startPt = roadWaypoints[0];
-          return {
-            ...unit,
-            lat: startPt ? startPt.lat : unit.lat,
-            lng: startPt ? startPt.lng : unit.lng,
-            route: roadWaypoints,
-          };
-        })
-      );
-
-      if (isMounted) {
-        setFleetUnits(updatedUnits);
-      }
-    }
-
-    snapTrucksToRoads();
-
-    return () => {
-      isMounted = false;
-    };
   }, []);
 
   // Mining Helmet IoT state
