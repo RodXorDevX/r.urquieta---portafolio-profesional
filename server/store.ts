@@ -72,8 +72,9 @@ export function createUpstashStore(redis: Redis): FleetStore {
       return (await redis.set(key, 1, { nx: true, ex: ttlSec })) === 'OK';
     },
     async incr(key, ttlSec) {
-      const value = await redis.incr(key);
-      if (value === 1 && ttlSec !== undefined) await redis.expire(key, ttlSec);
+      if (ttlSec === undefined) return redis.incr(key);
+      // Transacción: el EXPIRE NX va en cada incremento, así un contador nunca queda sin vencimiento.
+      const [value] = await redis.multi().incr(key).expire(key, ttlSec, 'NX').exec<[number, number]>();
       return value;
     },
     async get<T>(key: string) {

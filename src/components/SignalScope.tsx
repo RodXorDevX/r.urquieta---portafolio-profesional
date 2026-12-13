@@ -2684,7 +2684,7 @@ export function SignalScope() {
                       </div>
                       <div className="text-[8.5px] text-slate-400 flex flex-col gap-0.5 bg-slate-900/60 p-1.5 rounded border border-slate-900">
                         <div><span className="text-slate-500">Endpoint:</span> <code className="text-purple-300">POST {GEOLINKER_PUBLIC_ENDPOINT}</code></div>
-                        <div><span className="text-slate-500">Último envío:</span> <span className="text-slate-300">{last ? `${describeSendResult(last)} · ${formatAgo(last.at, Date.now())}` : '—'}</span></div>
+                        <div><span className="text-slate-500">Último envío:</span> <span className="text-slate-300">{last ? `${describeSendResult(last)} · ${formatAgo(last.at, live.serverNow)}` : '—'}</span></div>
                         {g && <div><span className="text-slate-500">Enviados hoy:</span> <span className="text-slate-300">{g.sentToday} / {g.dailyCap}</span></div>}
                       </div>
                       <span className="text-[8.5px] text-slate-500">Posiciones simuladas en el servidor · enviadas a CircuitDigest GeoLinker</span>
