@@ -1,4 +1,4 @@
-import { FleetWaypoint } from '../components/SignalScope';
+import type { FleetWaypoint } from '../fleet/types';
 
 /**
  * Service to generate or fetch real road-following route waypoints for ground vehicles.

@@ -1,7 +1,8 @@
 import React, { useEffect, useRef } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { FleetUnit, getUnitColor } from './SignalScope';
+import type { FleetUnit } from '../fleet/types';
+import { getUnitColor } from '../fleet/unitColors';
 import { Radio, RotateCcw, Key } from 'lucide-react';
 
 interface LeafletFleetViewProps {
