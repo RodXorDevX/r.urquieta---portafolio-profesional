@@ -128,9 +128,9 @@ El portafolio incluye 4 simuladores técnicos interactivos:
 - Monitoreo de combustible, batería, temperatura, humedad y vibración
 - **En vivo de verdad**: la posición de cada unidad se calcula a partir de la hora, así que todos los
   visitantes ven la misma flota en el mismo lugar
-- **Integración real**: `GET /api/fleet` envía, como máximo una vez cada 10 s, una unidad por turnos a
+- **Integración real**: `GET /api/fleet` envía, como máximo una vez cada 11 s, una unidad por turnos a
   `POST https://www.circuitdigest.cloud/api/v1/geolinker`; el panel muestra el código HTTP real de cada envío
-- Límites: 1 llamada cada 10 s (límite de GeoLinker) y un tope diario configurable (`GEOLINKER_DAILY_CAP`)
+- Límites: 1 llamada cada 11 s (GeoLinker pide 10 s) y un tope diario configurable (`GEOLINKER_DAILY_CAP`)
 - Los botones "Reabastecer" y "Simular Alerta" solo afectan la vista de quien los usa (30 s)
 
 ## 📂 Scripts Disponibles
@@ -181,7 +181,13 @@ Edita `src/data.ts` para modificar:
    la función `api/fleet.ts` se despliega sola.
 2. En *Settings → Environment Variables* agrega `GEOLINKER_API_KEY`, `UPSTASH_REDIS_REST_URL` y
    `UPSTASH_REDIS_REST_TOKEN` (y opcionalmente `GEOLINKER_DAILY_CAP` y `VITE_GOOGLE_MAPS_API_KEY`).
+   Si conectas Upstash desde el Marketplace de Vercel, sus variables `KV_REST_API_URL` /
+   `KV_REST_API_TOKEN` también sirven.
 3. Crea la base Redis en Upstash en la región más cercana a tus funciones de Vercel.
+   **En producción sin Redis los envíos a GeoLinker se pausan** (el panel lo indica), porque un candado en
+   memoria no coordina varias instancias y se rompería el límite de GeoLinker.
+4. Recomendado: una regla de *rate limit* del Firewall de Vercel para `/api/fleet`, para que un bot no
+   consuma los comandos del plan gratuito de Upstash.
 
 > En un hosting solo estático (Netlify, GitHub Pages) el sitio funciona, pero sin `/api/fleet`:
 > la flota se anima con el reloj local y el panel muestra "Sin conexión con el servidor".

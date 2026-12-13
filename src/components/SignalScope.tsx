@@ -2664,6 +2664,10 @@ export function SignalScope() {
                       ? { text: 'Conectando…', cls: 'bg-slate-800 text-slate-300 border-slate-700' }
                       : !g.configured
                         ? { text: 'GeoLinker no configurado', cls: 'bg-amber-500/10 text-amber-300 border-amber-500/30' }
+                        : g.storeError
+                          ? { text: 'Redis no disponible', cls: 'bg-amber-500/10 text-amber-300 border-amber-500/30' }
+                          : !g.sendingEnabled
+                            ? { text: 'Envíos pausados (sin Redis)', cls: 'bg-amber-500/10 text-amber-300 border-amber-500/30' }
                         : !last
                           ? { text: 'Sin envíos todavía', cls: 'bg-slate-800 text-slate-300 border-slate-700' }
                           : last.ok

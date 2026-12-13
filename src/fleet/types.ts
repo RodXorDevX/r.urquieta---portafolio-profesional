@@ -54,5 +54,11 @@ export interface FleetApiResponse {
     recent: GeolinkerSendResult[];
     sentToday: number;
     dailyCap: number;
+    /** Dónde se coordina el límite de 10 s: Redis compartido o memoria de una sola instancia. */
+    store: 'redis' | 'memory';
+    /** Redis no respondió en esta consulta: posiciones sí, estado de envíos no. */
+    storeError: boolean;
+    /** false en producción sin Redis: los envíos se pausan para no romper el límite de 10 s. */
+    sendingEnabled: boolean;
   };
 }

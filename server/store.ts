@@ -5,6 +5,7 @@
 import { Redis } from '@upstash/redis';
 
 export interface FleetStore {
+  readonly kind: 'redis' | 'memory';
   /** Toma el candado si está libre; expira solo a los `ttlSec` segundos. */
   tryLock(key: string, ttlSec: number): Promise<boolean>;
   /** Incrementa y devuelve el contador; si `ttlSec` viene, el contador expira tras ese tiempo. */
@@ -35,6 +36,7 @@ export function createMemoryStore(now: () => number = Date.now): FleetStore {
   };
 
   return {
+    kind: 'memory',
     async tryLock(key, ttlSec) {
       if (read(key)) return false;
       data.set(key, { value: 1, expiresAt: now() + ttlSec * 1000 });
@@ -65,6 +67,7 @@ export function createMemoryStore(now: () => number = Date.now): FleetStore {
 
 export function createUpstashStore(redis: Redis): FleetStore {
   return {
+    kind: 'redis',
     async tryLock(key, ttlSec) {
       return (await redis.set(key, 1, { nx: true, ex: ttlSec })) === 'OK';
     },
@@ -92,13 +95,25 @@ export function createUpstashStore(redis: Redis): FleetStore {
 let memorySingleton: FleetStore | null = null;
 let upstashSingleton: { url: string; store: FleetStore } | null = null;
 
-/** Upstash si hay URL y TOKEN; si no, un store en memoria compartido por el proceso. */
+/** Tiempo máximo por comando a Redis: si Upstash no responde, la consulta sigue sin él. */
+const REDIS_TIMEOUT_MS = 3000;
+
+/**
+ * Upstash si hay URL y TOKEN (nombres UPSTASH_REDIS_REST_* o KV_REST_API_* de la integración de
+ * Vercel); si no, un store en memoria compartido por el proceso.
+ */
 export function createStore(env: Record<string, string | undefined>): FleetStore {
-  const url = env.UPSTASH_REDIS_REST_URL;
-  const token = env.UPSTASH_REDIS_REST_TOKEN;
+  const url = env.UPSTASH_REDIS_REST_URL || env.KV_REST_API_URL;
+  const token = env.UPSTASH_REDIS_REST_TOKEN || env.KV_REST_API_TOKEN;
   if (url && token) {
     if (!upstashSingleton || upstashSingleton.url !== url) {
-      upstashSingleton = { url, store: createUpstashStore(new Redis({ url, token })) };
+      const redis = new Redis({
+        url,
+        token,
+        retry: { retries: 0 },
+        signal: () => AbortSignal.timeout(REDIS_TIMEOUT_MS),
+      });
+      upstashSingleton = { url, store: createUpstashStore(redis) };
     }
     return upstashSingleton.store;
   }
