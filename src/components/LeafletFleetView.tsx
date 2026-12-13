@@ -38,18 +38,20 @@ export function LeafletFleetView({
         center,
         zoom: 13,
         zoomControl: true,
-        attributionControl: false,
+        attributionControl: true,
       });
+      map.attributionControl.setPrefix(false);
 
       // Esri World Imagery Satellite Tiles
       L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
         maxZoom: 18,
+        attribution: 'Imágenes &copy; Esri, Maxar, Earthstar Geographics',
       }).addTo(map);
 
-      // CartoDB Labels Overlay
-      L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_only_labels/{z}/{x}/{y}{r}.png', {
-        subdomains: 'abcd',
+      // Esri place & boundary labels overlay (no API key required; Carto's labels now demand one)
+      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', {
         maxZoom: 18,
+        attribution: 'Etiquetas &copy; Esri',
       }).addTo(map);
 
       mapRef.current = map;
