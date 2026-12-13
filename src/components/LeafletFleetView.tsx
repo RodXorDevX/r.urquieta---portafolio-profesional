@@ -3,15 +3,13 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import type { FleetUnit } from '../fleet/types';
 import { getUnitColor } from '../fleet/unitColors';
-import { Radio, RotateCcw, Key } from 'lucide-react';
+import { Radio } from 'lucide-react';
 
 interface LeafletFleetViewProps {
   selectedIndustry: 'forestal' | 'minera';
   units: FleetUnit[];
   selectedUnitId: string;
   onSelectUnit: (id: string) => void;
-  apiKey: string;
-  onResetKey: () => void;
 }
 
 export function LeafletFleetView({
@@ -19,8 +17,6 @@ export function LeafletFleetView({
   units,
   selectedUnitId,
   onSelectUnit,
-  apiKey,
-  onResetKey,
 }: LeafletFleetViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
@@ -199,21 +195,9 @@ export function LeafletFleetView({
         </div>
 
         <div className="flex items-center gap-2">
-          <span className="bg-emerald-500/10 text-emerald-300 border border-emerald-500/30 px-2 py-0.5 rounded text-[10px] font-bold flex items-center gap-1">
-            <Key className="w-3 h-3 text-emerald-400" />
-            TOKEN: {apiKey.length > 16 ? `${apiKey.slice(0, 10)}...` : apiKey}
-          </span>
           <span className="bg-slate-800 text-slate-200 border border-slate-700 px-2 py-0.5 rounded text-[9.5px] font-bold">
-            Fallback manual habilitado
+            Leaflet · Esri World Imagery
           </span>
-
-          <button
-            onClick={onResetKey}
-            className="px-2 py-0.5 bg-slate-800 hover:bg-slate-700 text-slate-300 text-[10px] rounded border border-slate-700 flex items-center gap-1 cursor-pointer transition-colors"
-            title="Cambiar API Key"
-          >
-            <RotateCcw className="w-3 h-3" /> Cambiar Key
-          </button>
         </div>
       </div>
 

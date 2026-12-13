@@ -7,18 +7,16 @@ import {
   MapPin, Gauge, ShieldAlert, Plane, Layers, RotateCcw, Trees
 } from 'lucide-react';
 import { APIProvider, Map, AdvancedMarker, Pin, InfoWindow, useMap } from '@vis.gl/react-google-maps';
-import { geolinkerApi, GeolinkerTelemetryPacket, resolveGeolinkerApiKey } from '../services/geolinkerApi';
 import { LeafletFleetView } from './LeafletFleetView';
-import type { FleetUnit, FleetWaypoint } from '../fleet/types';
-import { BASE_FLEET as INITIAL_FLEET_UNITS } from '../fleet/baseFleet';
+import type { FleetUnit } from '../fleet/types';
+import { BASE_FLEET } from '../fleet/baseFleet';
 import { getUnitColor } from '../fleet/unitColors';
+import { useLiveFleet } from '../fleet/useLiveFleet';
+import { GEOLINKER_PUBLIC_ENDPOINT, describeSendResult, formatAgo } from '../fleet/geolinkerStatus';
 
-export type { FleetUnit, FleetWaypoint };
-export { getUnitColor };
-
-const GEOLINKER_MAPS_API_KEY = resolveGeolinkerApiKey();
-
-const hasValidGoogleMapsKey = Boolean(GEOLINKER_MAPS_API_KEY) && GEOLINKER_MAPS_API_KEY !== 'YOUR_API_KEY';
+/** Google Maps solo con una key real de Google (AIza...). Sin ella se usa Leaflet, que no requiere key. */
+const GOOGLE_MAPS_API_KEY = (import.meta.env.VITE_GOOGLE_MAPS_API_KEY ?? '').trim();
+const hasGoogleMapsKey = GOOGLE_MAPS_API_KEY.startsWith('AIza');
 
 declare const google: any;
 
@@ -51,12 +49,10 @@ function PolylineOverlay({ path, color }: { path: { lat: number; lng: number }[]
 
 interface MapErrorBoundaryProps {
   children: React.ReactNode;
-  onResetKey: () => void;
   selectedIndustry: 'forestal' | 'minera';
   units: FleetUnit[];
   selectedUnitId: string;
   onSelectUnit: (id: string) => void;
-  apiKey: string;
 }
 
 interface MapErrorBoundaryState {
@@ -92,11 +88,6 @@ class MapErrorBoundary extends React.Component<MapErrorBoundaryProps, MapErrorBo
           units={this.props.units}
           selectedUnitId={this.props.selectedUnitId}
           onSelectUnit={this.props.onSelectUnit}
-          apiKey={this.props.apiKey}
-          onResetKey={() => {
-            this.setState({ hasError: false, errorMessage: '' });
-            this.props.onResetKey();
-          }}
         />
       );
     }
@@ -116,11 +107,6 @@ function GoogleMapsFleetView({
   selectedUnitId: string;
   onSelectUnit: (id: string) => void;
 }) {
-  const [keyInput, setKeyInput] = useState<string>('');
-  const [activeApiKey, setActiveApiKey] = useState<string>(() => {
-    return GEOLINKER_MAPS_API_KEY || '';
-  });
-
   const center = selectedIndustry === 'forestal'
     ? { lat: -37.2400, lng: -72.6100 }
     : { lat: -22.3150, lng: -68.9000 };
@@ -128,137 +114,25 @@ function GoogleMapsFleetView({
   const activeUnits = units.filter(u => u.industry === selectedIndustry);
   const selectedUnit = activeUnits.find(u => u.id === selectedUnitId) || activeUnits[0];
 
-  const handleSaveKey = (e: React.FormEvent) => {
-    e.preventDefault();
-    const cleanKey = keyInput.trim();
-    if (cleanKey) {
-      if (typeof window !== 'undefined') {
-        localStorage.setItem('GEOLINKER_API_KEY', cleanKey);
-        (globalThis as any).GEOLINKER_API_KEY = cleanKey;
-      }
-      geolinkerApi.setApiKey(cleanKey);
-      setActiveApiKey(cleanKey);
-    }
-  };
-
-  const handleResetKey = () => {
-    if (typeof window !== 'undefined') {
-      localStorage.removeItem('GEOLINKER_API_KEY');
-    }
-    setActiveApiKey('');
-    setKeyInput('');
-  };
-
-  const isKeyValid = Boolean(activeApiKey) && activeApiKey !== 'YOUR_API_KEY';
-  const usingDefaultGeolinkerKey = activeApiKey === GEOLINKER_MAPS_API_KEY && Boolean(GEOLINKER_MAPS_API_KEY);
-
-  if (!isKeyValid) {
-    return (
-      <div className="w-full h-full flex flex-col justify-between p-3.5 bg-slate-950 text-slate-300 font-mono text-xs rounded-xl border border-slate-800 relative overflow-hidden">
-        {/* Header */}
-        <div className="flex justify-between items-center pb-2 border-b border-slate-900 z-10">
-          <div className="flex items-center gap-2">
-            <Radio className="w-4 h-4 text-purple-400 animate-pulse" />
-            <span className="font-bold text-white uppercase tracking-wider text-[11px]">GEOLINKER MAPS API — RASTREO SATELITAL DE FLOTAS</span>
-          </div>
-          <span className="bg-purple-500/20 text-purple-300 px-2 py-0.5 rounded text-[10px] border border-purple-500/30 font-bold">
-            {selectedIndustry === 'forestal' ? 'ZONA FORESTAL (CHILE SUR - BIOBÍO)' : 'ZONA MINERA (ATACAMA - CHUQUICAMATA)'}
-          </span>
-        </div>
-
-        {/* Setup Form Card */}
-        <div className="bg-slate-900/95 border border-purple-500/40 p-3 rounded-xl my-1.5 flex flex-col gap-2.5 shadow-2xl z-10 backdrop-blur-md">
-          <div className="flex items-center justify-between gap-2 rounded-lg border border-emerald-500/20 bg-emerald-500/10 px-2.5 py-1.5 text-[10px] text-emerald-200">
-            <span className="font-bold">API por defecto activa:</span>
-            <span className="font-mono text-emerald-300">{GEOLINKER_MAPS_API_KEY.slice(0, 12)}...</span>
-          </div>
-          <div className="flex items-center justify-between text-purple-300 font-bold text-[11px]">
-            <span className="flex items-center gap-1.5">
-              <Radio className="w-4 h-4 text-purple-400 animate-pulse" />
-              CONFIGURACIÓN DE CLAVE / TOKEN GEOLINKER MAPS
-            </span>
-            <span className="text-[9px] bg-emerald-500/10 text-emerald-300 border border-emerald-500/20 px-2 py-0.5 rounded font-bold">
-              ✓ Geolinker Token o Google API Key
-            </span>
-          </div>
-
-          {/* Direct Key Entry Form */}
-          <form onSubmit={handleSaveKey} className="flex flex-col gap-2 bg-slate-950 p-2.5 rounded-lg border border-slate-800">
-            <label className="text-[10px] text-slate-300 font-semibold block">
-              Ingrese su Token de Geolinker o API Key de Google Maps:
-            </label>
-            <div className="flex gap-2">
-              <input
-                type="text"
-                placeholder="Pegue aquí su API Key o Token (ej. AIzaSy...)"
-                value={keyInput}
-                onChange={(e) => setKeyInput(e.target.value)}
-                className="flex-1 bg-slate-900 border border-slate-700 focus:border-purple-500 text-white text-xs px-3 py-1.5 rounded-lg outline-none font-mono placeholder:text-slate-600"
-              />
-              <button
-                type="submit"
-                disabled={!keyInput.trim()}
-                className="px-3.5 py-1.5 bg-purple-600 hover:bg-purple-500 disabled:opacity-40 disabled:hover:bg-purple-600 text-white font-bold text-xs rounded-lg transition-all cursor-pointer flex items-center gap-1 shadow-[0_0_12px_rgba(168,85,247,0.3)] shrink-0"
-              >
-                <Zap className="w-3.5 h-3.5" /> Activar Mapa Satelital
-              </button>
-            </div>
-            <span className="text-[8.5px] text-slate-400">
-              Soporta Tokens Geolinker y Claves de Google Maps (AIza...).
-            </span>
-          </form>
-
-          {/* Alternative instruction note */}
-          <div className="text-[9px] text-slate-400 bg-slate-950/60 p-2 rounded-lg border border-slate-900 flex justify-between items-center">
-            <span>
-              💡 También puede definirse en el despliegue con la variable de entorno <code className="text-purple-300 font-bold">VITE_GEOLINKER_API_KEY</code>.
-            </span>
-          </div>
-        </div>
-
-        {/* Tactical Telemetry Feet Bar */}
-        <div className="bg-slate-900/80 p-2 rounded-lg border border-slate-800 flex justify-between items-center text-[10px] z-10">
-          <div>
-            <span className="text-slate-400 block text-[8.5px]">UNIDAD MONITOREADA GEOLINKER</span>
-            <span className="text-white font-bold">{selectedUnit?.name || 'TRK-F01'}</span>
-          </div>
-          <div className="text-right">
-            <span className="text-slate-400 block text-[8.5px]">TELEMETRÍA GPS GEOLINKER</span>
-            <span className="text-cyan-400 font-bold">
-              {selectedUnit?.lat.toFixed(4)}°S, {Math.abs(selectedUnit?.lng || 0).toFixed(4)}°W ({selectedUnit?.speed} km/h)
-            </span>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  // If the key is a Geolinker token (does not start with AIza), render Leaflet Satellite View immediately!
-  const isGoogleMapsKey = activeApiKey.trim().startsWith('AIza');
-
-  if (!isGoogleMapsKey) {
+  if (!hasGoogleMapsKey) {
     return (
       <LeafletFleetView
         selectedIndustry={selectedIndustry}
         units={units}
         selectedUnitId={selectedUnitId}
         onSelectUnit={onSelectUnit}
-        apiKey={activeApiKey}
-        onResetKey={handleResetKey}
       />
     );
   }
 
   return (
     <MapErrorBoundary
-      onResetKey={handleResetKey}
       selectedIndustry={selectedIndustry}
       units={units}
       selectedUnitId={selectedUnitId}
       onSelectUnit={onSelectUnit}
-      apiKey={activeApiKey}
     >
-      <APIProvider apiKey={activeApiKey} version="weekly">
+      <APIProvider apiKey={GOOGLE_MAPS_API_KEY} version="weekly">
         <div className="w-full h-full relative rounded-xl overflow-hidden border border-slate-800">
           <Map
             defaultCenter={center}
@@ -343,20 +217,13 @@ export function SignalScope() {
 
   // GPS Fleet & Drone IoT State (Geolinker API Integration)
   const [selectedIndustry, setSelectedIndustry] = useState<'forestal' | 'minera'>('forestal');
-  const [fleetUnits, setFleetUnits] = useState<FleetUnit[]>(INITIAL_FLEET_UNITS);
   const [selectedUnitId, setSelectedUnitId] = useState<string>('TRK-F01');
   const [fleetFilter, setFleetFilter] = useState<'all' | 'truck' | 'drone' | 'machinery' | 'alert'>('all');
-  const [simSpeed, setSimSpeed] = useState<number>(1);
   const [geolinkerSubTab, setGeolinkerSubTab] = useState<'devices' | 'routes' | 'api_console'>('devices');
-  const [geolinkerPackets, setGeolinkerPackets] = useState<GeolinkerTelemetryPacket[]>([]);
 
-  // Subscribe to Geolinker Telemetry API stream
-  useEffect(() => {
-    const unsub = geolinkerApi.subscribe((packet) => {
-      setGeolinkerPackets(prev => [packet, ...prev.slice(0, 19)]);
-    });
-    return () => unsub();
-  }, []);
+  // Flota en vivo: posiciones calculadas en el servidor (misma simulación para todos) y enviadas a GeoLinker
+  const live = useLiveFleet(mode === 'fleet_gps');
+  const fleetUnits = live.units;
 
   // Mining Helmet IoT state
   const [miningFan, setMiningFan] = useState<boolean>(true);
@@ -727,154 +594,6 @@ export function SignalScope() {
 
     return () => clearInterval(interval);
   }, [mode, miningFan, miningDrill, workerStatus, helmetBattery, helmetCo2, activeFilter, maskPressure, filterA, filterB]);
-
-  // GPS Fleet & Drone Tracking Simulation Loop
-  useEffect(() => {
-    if (mode !== 'fleet_gps') return;
-
-    const interval = setInterval(() => {
-      setFleetUnits(prevUnits => {
-        return prevUnits.map(unit => {
-          if (unit.route.length <= 1) {
-            // Stationary machinery - slight parameter noise
-            const tempNoise = (Math.random() - 0.5) * 0.2;
-            const vibNoise = (Math.random() - 0.5) * 0.1;
-            return {
-              ...unit,
-              temperature: Number(Math.max(20, Math.min(105, unit.temperature + tempNoise)).toFixed(1)),
-              vibration: Number(Math.max(0.1, Math.min(6.0, unit.vibration + vibNoise)).toFixed(1)),
-              fuel: Math.max(0, Number((unit.fuel - 0.01 * simSpeed).toFixed(1)))
-            };
-          }
-
-          const currentWay = unit.route[unit.currentWaypointIdx];
-          const nextIdx = (unit.currentWaypointIdx + 1) % unit.route.length;
-          const nextWay = unit.route[nextIdx];
-
-          const stepSpeed = (unit.speed / 100) * 0.05 * simSpeed;
-          let newProgress = unit.progress + stepSpeed;
-          let newWaypointIdx = unit.currentWaypointIdx;
-
-          if (newProgress >= 1.0) {
-            newProgress = 0;
-            newWaypointIdx = nextIdx;
-          }
-
-          const pFrom = unit.route[newWaypointIdx];
-          const pTo = unit.route[(newWaypointIdx + 1) % unit.route.length];
-
-          // Interpolated canvas & GPS coordinates
-          const newX = pFrom.x + (pTo.x - pFrom.x) * newProgress;
-          const newY = pFrom.y + (pTo.y - pFrom.y) * newProgress;
-          const newLat = pFrom.lat + (pTo.lat - pFrom.lat) * newProgress;
-          const newLng = pFrom.lng + (pTo.lng - pFrom.lng) * newProgress;
-
-          // Heading direction angle
-          const headingRad = Math.atan2(pTo.y - pFrom.y, pTo.x - pFrom.x);
-          let newHeading = Math.round((headingRad * (180 / Math.PI) + 360) % 360);
-
-          // Fuel / Battery consumption
-          let newFuel = unit.fuel;
-          let newBattery = unit.battery;
-          let newAlert = unit.alert;
-          let newStatus = unit.status;
-
-          if (unit.type === 'truck' || unit.type === 'machinery' || unit.type === 'escort') {
-            newFuel = Math.max(0, unit.fuel - (unit.speed > 0 ? 0.04 : 0.01) * simSpeed);
-            if (newFuel < 15.0 && !newAlert) {
-              newAlert = 'COMBUSTIBLE CRÍTICO - RETORNO A BASE';
-              newStatus = 'retorno';
-            }
-          } else {
-            newBattery = Math.max(0, unit.battery - (unit.speed > 0 ? 0.06 : 0.02) * simSpeed);
-            if (newBattery < 15.0 && !newAlert) {
-              newAlert = 'BATERÍA CRÍTICA (<15%) - AUTO-RETORNO';
-              newStatus = 'retorno';
-            }
-          }
-
-          // Geofence check (x: 420-610, y: 200-300)
-          if (newX >= 420 && newX <= 610 && newY >= 200 && newY <= 300) {
-            if (unit.type === 'truck' || unit.type === 'machinery') {
-              newAlert = '¡ALERTA GEOCERCA! Zona voladura restringida';
-              newStatus = 'alerta_geocerca';
-            }
-          }
-
-          // Refuel at base station (x: 90, y: 270)
-          if (Math.hypot(newX - 90, newY - 270) < 35) {
-            newFuel = 100.0;
-            newBattery = 100.0;
-            if (newAlert && (newAlert.includes('COMBUSTIBLE') || newAlert.includes('BATERÍA'))) {
-              newAlert = null;
-              newStatus = 'en_ruta';
-            }
-          }
-
-          // Parameter Fluctuations
-          const tempTarget = unit.type === 'truck' ? 88.0 : unit.type === 'machinery' ? 94.0 : 42.0;
-          const tempNoise = (Math.random() - 0.5) * 0.4;
-          const newTemp = Number(Math.max(20, Math.min(115, unit.temperature + tempNoise)).toFixed(1));
-
-          const humNoise = (Math.random() - 0.5) * 0.3;
-          const newHum = Number(Math.max(10, Math.min(60, unit.humidity + humNoise)).toFixed(1));
-
-          const vibNoise = (Math.random() - 0.5) * 0.2;
-          const baseVib = unit.speed > 0 ? 1.6 : 0.3;
-          const newVib = Number(Math.max(0.1, Math.min(8.0, baseVib + vibNoise)).toFixed(1));
-
-          const updatedUnit = {
-            ...unit,
-            x: newX,
-            y: newY,
-            lat: newLat,
-            lng: newLng,
-            heading: newHeading,
-            currentWaypointIdx: newWaypointIdx,
-            progress: newProgress,
-            fuel: Number(newFuel.toFixed(1)),
-            battery: Number(newBattery.toFixed(1)),
-            temperature: newTemp,
-            humidity: newHum,
-            vibration: newVib,
-            status: newStatus,
-            alert: newAlert
-          };
-
-          // Dispatch telemetry packet via Geolinker API
-          geolinkerApi.sendTelemetry({
-            device_id: updatedUnit.id,
-            industry: updatedUnit.industry,
-            device_type: updatedUnit.type,
-            timestamp: new Date().toISOString(),
-            location: {
-              lat: updatedUnit.lat,
-              lng: updatedUnit.lng,
-              altitude_m: updatedUnit.altitude,
-              heading_deg: updatedUnit.heading,
-              speed_kmh: updatedUnit.speed,
-            },
-            sensors: {
-              fuel_pct: updatedUnit.type !== 'drone' ? updatedUnit.fuel : undefined,
-              battery_pct: updatedUnit.type === 'drone' ? updatedUnit.battery : undefined,
-              temp_celsius: updatedUnit.temperature,
-              humidity_pct: updatedUnit.humidity,
-              vibration_m_s2: updatedUnit.vibration,
-              cargo_tons: updatedUnit.cargoTon,
-            },
-            geofence_status: updatedUnit.alert?.includes('GEOCERCA') ? 'geofence_violation' : 'in_transit',
-            route_id: `RT-${updatedUnit.id}`,
-            assigned_route_name: updatedUnit.route[updatedUnit.currentWaypointIdx]?.name || 'Ruta Principal GPS',
-            protocol: 'Geolinker_HTTPS_v1',
-          });
-
-          return updatedUnit;
-        });
-      });
-    }, 1000 / simSpeed);
-
-    return () => clearInterval(interval);
-  }, [mode, simSpeed]);
 
   // Handle start/stop Web Audio
   const togglePlay = () => {
@@ -2610,9 +2329,9 @@ export function SignalScope() {
               <>
                 <span className="text-purple-400">MONITOREO EN VIVO GPS: {selectedIndustry.toUpperCase()}</span>
                 <span>UNIDADES EN RUTA: {fleetUnits.filter(u => u.industry === selectedIndustry).length}</span>
-                <span className="text-emerald-400 font-bold flex items-center gap-1">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping"></span>
-                  TELEMETRÍA ONLINE
+                <span className={`${live.connected ? 'text-emerald-400' : 'text-red-400'} font-bold flex items-center gap-1`}>
+                  <span className={`w-1.5 h-1.5 rounded-full ${live.connected ? 'bg-emerald-400 animate-ping' : 'bg-red-400'}`}></span>
+                  {live.connected ? 'SERVIDOR EN LÍNEA' : 'SIN CONEXIÓN CON EL SERVIDOR'}
                 </span>
               </>
             )}
@@ -2935,22 +2654,39 @@ export function SignalScope() {
             ) : (
               /* Geolinker API & Fleet GPS Controls */
               <div className="flex flex-col gap-3">
-                {/* Geolinker API Header Info Box */}
-                <div className="bg-slate-950 p-2.5 rounded-xl border border-purple-500/30 flex flex-col gap-1.5 font-mono">
-                  <div className="flex items-center justify-between text-[10px]">
-                    <span className="text-purple-300 font-bold flex items-center gap-1.5">
-                      <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
-                      API Geolinker IoT v1.4
-                    </span>
-                    <span className="text-[8.5px] bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-1.5 py-0.5 rounded">
-                      ONLINE - 200 OK
-                    </span>
-                  </div>
-                  <div className="text-[8.5px] text-slate-400 flex flex-col gap-0.5 bg-slate-900/60 p-1.5 rounded border border-slate-900">
-                    <div><span className="text-slate-500">Endpoint:</span> <code className="text-purple-300">https://api.geolinker.net/v1/telemetry</code></div>
-                    <div><span className="text-slate-500">Token:</span> <code className="text-slate-300">glk_live_8f94a29c...</code></div>
-                  </div>
-                </div>
+                {/* Estado real de la integración con CircuitDigest GeoLinker */}
+                {(() => {
+                  const g = live.geolinker;
+                  const last = g?.last ?? null;
+                  const badge = !live.connected
+                    ? { text: 'Sin conexión con el servidor', cls: 'bg-red-500/10 text-red-400 border-red-500/30' }
+                    : !g
+                      ? { text: 'Conectando…', cls: 'bg-slate-800 text-slate-300 border-slate-700' }
+                      : !g.configured
+                        ? { text: 'GeoLinker no configurado', cls: 'bg-amber-500/10 text-amber-300 border-amber-500/30' }
+                        : !last
+                          ? { text: 'Sin envíos todavía', cls: 'bg-slate-800 text-slate-300 border-slate-700' }
+                          : last.ok
+                            ? { text: `HTTP ${last.httpStatus}`, cls: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' }
+                            : { text: last.httpStatus ? `HTTP ${last.httpStatus}` : 'Error', cls: 'bg-red-500/10 text-red-400 border-red-500/30' };
+                  return (
+                    <div className="bg-slate-950 p-2.5 rounded-xl border border-purple-500/30 flex flex-col gap-1.5 font-mono">
+                      <div className="flex items-center justify-between text-[10px]">
+                        <span className="text-purple-300 font-bold flex items-center gap-1.5">
+                          <span className={`w-2 h-2 rounded-full ${live.connected && last?.ok ? 'bg-emerald-400 animate-ping' : 'bg-slate-500'}`}></span>
+                          CircuitDigest GeoLinker
+                        </span>
+                        <span className={`text-[8.5px] border px-1.5 py-0.5 rounded ${badge.cls}`}>{badge.text}</span>
+                      </div>
+                      <div className="text-[8.5px] text-slate-400 flex flex-col gap-0.5 bg-slate-900/60 p-1.5 rounded border border-slate-900">
+                        <div><span className="text-slate-500">Endpoint:</span> <code className="text-purple-300">POST {GEOLINKER_PUBLIC_ENDPOINT}</code></div>
+                        <div><span className="text-slate-500">Último envío:</span> <span className="text-slate-300">{last ? `${describeSendResult(last)} · ${formatAgo(last.at, Date.now())}` : '—'}</span></div>
+                        {g && <div><span className="text-slate-500">Enviados hoy:</span> <span className="text-slate-300">{g.sentToday} / {g.dailyCap}</span></div>}
+                      </div>
+                      <span className="text-[8.5px] text-slate-500">Posiciones simuladas en el servidor · enviadas a CircuitDigest GeoLinker</span>
+                    </div>
+                  );
+                })()}
 
                 {/* Geolinker Navigation Subtabs */}
                 <div className="grid grid-cols-3 gap-1 bg-slate-950 p-1 rounded-xl border border-slate-900">
@@ -3130,7 +2866,7 @@ export function SignalScope() {
                           <div className="flex gap-2 mt-1">
                             <button
                               onClick={() => {
-                                setFleetUnits(prev => prev.map(u => u.id === selectedUnitId ? { ...u, fuel: 100, battery: 100, alert: null, status: 'en_ruta' } : u));
+                                live.addOverride(unit.id, { fuel: 100, battery: 100, alert: null, status: 'en_ruta' });
                               }}
                               className="flex-1 py-1.5 bg-emerald-500/20 text-emerald-400 text-[10px] font-bold rounded-lg border border-emerald-500/30 cursor-pointer hover:bg-emerald-500/30 transition-all flex items-center justify-center gap-1"
                             >
@@ -3138,7 +2874,7 @@ export function SignalScope() {
                             </button>
                             <button
                               onClick={() => {
-                                setFleetUnits(prev => prev.map(u => u.id === selectedUnitId ? { ...u, temperature: 108.5, alert: 'SOBRECALENTAMIENTO MOTOR CRÍTICO', status: 'mantenimiento' } : u));
+                                live.addOverride(unit.id, { temperature: 108.5, alert: 'SOBRECALENTAMIENTO MOTOR CRÍTICO', status: 'mantenimiento' });
                               }}
                               className="flex-1 py-1.5 bg-red-500/20 text-red-400 text-[10px] font-bold rounded-lg border border-red-500/30 cursor-pointer hover:bg-red-500/30 transition-all flex items-center justify-center gap-1"
                             >
@@ -3146,21 +2882,11 @@ export function SignalScope() {
                             </button>
                           </div>
 
-                          <div className="flex justify-between items-center text-[9.5px] text-slate-400 mt-1">
-                            <span>Velocidad Simulación:</span>
-                            <div className="flex gap-1">
-                              {[1, 2, 5].map(spd => (
-                                <button
-                                  key={spd}
-                                  onClick={() => setSimSpeed(spd)}
-                                  className={`px-2 py-0.5 rounded text-[9px] font-bold cursor-pointer ${simSpeed === spd ? 'bg-purple-500 text-white' : 'bg-slate-900 text-slate-400'
-                                    }`}
-                                >
-                                  {spd}x
-                                </button>
-                              ))}
-                            </div>
-                          </div>
+                          {live.isOverridden(unit.id) && (
+                            <span className="text-[9px] text-amber-300 bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 rounded self-start">
+                              Solo en tu vista
+                            </span>
+                          )}
                         </div>
                       );
                     })()}
@@ -3171,6 +2897,12 @@ export function SignalScope() {
                   <div className="flex flex-col gap-2 font-mono text-[10px]">
                     {(() => {
                       const unit = fleetUnits.find(u => u.id === selectedUnitId) || fleetUnits[0];
+                      // Paradas con nombre de la ruta base; se marca la más cercana a la posición actual.
+                      const stops = BASE_FLEET.find(b => b.id === unit.id)?.route ?? [];
+                      const nearestStop = stops.reduce((best, wp, idx) => {
+                        const d = Math.hypot(wp.lat - unit.lat, wp.lng - unit.lng);
+                        return d < best.d ? { idx, d } : best;
+                      }, { idx: -1, d: Infinity }).idx;
                       return (
                         <div className="bg-slate-950 p-3 rounded-xl border border-slate-900 flex flex-col gap-2">
                           <div className="flex items-center justify-between border-b border-slate-900 pb-2">
@@ -3179,13 +2911,13 @@ export function SignalScope() {
                               Ruta Asignada: {unit.id}
                             </span>
                             <span className="text-[9px] text-purple-300 bg-purple-500/10 px-2 py-0.5 rounded border border-purple-500/20">
-                              {unit.route.length} Waypoints
+                              {stops.length} paradas · {unit.route.length} puntos GPS
                             </span>
                           </div>
 
                           <div className="flex flex-col gap-1.5 max-h-56 overflow-y-auto pr-1">
-                            {unit.route.map((wp, idx) => {
-                              const isCurrent = idx === unit.currentWaypointIdx;
+                            {stops.map((wp, idx) => {
+                              const isCurrent = idx === nearestStop;
                               return (
                                 <div
                                   key={idx}
@@ -3208,7 +2940,7 @@ export function SignalScope() {
                                   </div>
                                   {isCurrent && (
                                     <span className="text-[8px] bg-emerald-500/20 text-emerald-300 px-1.5 py-0.5 rounded font-bold animate-pulse">
-                                      EN WAYPOINT
+                                      MÁS CERCANA
                                     </span>
                                   )}
                                 </div>
@@ -3226,32 +2958,24 @@ export function SignalScope() {
                     <div className="flex items-center justify-between text-[10px] text-slate-400 border-b border-slate-800 pb-1">
                       <span className="flex items-center gap-1 text-purple-300 font-bold">
                         <Radio className="w-3.5 h-3.5 text-purple-400 animate-pulse" />
-                        Stream Telemetría Geolinker API
+                        Envíos reales a GeoLinker (últimos 20)
                       </span>
-                      <button
-                        onClick={() => setGeolinkerPackets([])}
-                        className="text-[9px] text-slate-500 hover:text-slate-300 cursor-pointer"
-                      >
-                        Limpiar Log
-                      </button>
                     </div>
 
                     <div className="bg-slate-950 p-2.5 rounded-xl border border-slate-900 font-mono text-[9px] max-h-60 overflow-y-auto flex flex-col gap-2">
-                      {geolinkerPackets.length === 0 ? (
-                        <div className="text-slate-500 py-6 text-center">Esperando paquetes de telemetría Geolinker API...</div>
+                      {!live.geolinker || live.geolinker.recent.length === 0 ? (
+                        <div className="text-slate-500 py-6 text-center">
+                          {live.geolinker && !live.geolinker.configured ? 'GeoLinker no configurado en el servidor.' : 'Esperando el primer envío a GeoLinker…'}
+                        </div>
                       ) : (
-                        geolinkerPackets.map((pkt, i) => (
-                          <div key={i} className="bg-slate-900/60 p-2 rounded-lg border border-slate-850 flex flex-col gap-1">
+                        live.geolinker.recent.map((r, i) => (
+                          <div key={`${r.at}-${i}`} className="bg-slate-900/60 p-2 rounded-lg border border-slate-850 flex flex-col gap-1">
                             <div className="flex justify-between items-center text-[8.5px]">
-                              <span className="text-purple-400 font-bold">POST /v1/telemetry [{pkt.protocol}]</span>
-                              <span className="text-slate-500">{pkt.timestamp.split('T')[1].slice(0, 8)}</span>
+                              <span className="text-purple-400 font-bold">POST /api/v1/geolinker</span>
+                              <span className="text-slate-500">{new Date(r.at).toLocaleTimeString('es-CL')}</span>
                             </div>
                             <div className="text-slate-300">
-                              <span className="text-emerald-400 font-bold">{pkt.device_id}</span> ({pkt.industry.toUpperCase()}) | <span className="text-amber-300">{pkt.location.speed_kmh} km/h</span> | Temp: {pkt.sensors.temp_celsius}°C
-                            </div>
-                            <div className="text-[8px] text-slate-500 flex justify-between">
-                              <span>Lat: {pkt.location.lat.toFixed(5)}, Lng: {pkt.location.lng.toFixed(5)}</span>
-                              <span className="text-purple-300">{pkt.assigned_route_name}</span>
+                              <span className="text-emerald-400 font-bold">{r.deviceId}</span> | <span className={r.ok ? 'text-emerald-300' : 'text-red-400'}>{describeSendResult(r)}</span> | {r.latencyMs} ms
                             </div>
                           </div>
                         ))
